@@ -11,7 +11,7 @@ const ordinal=n=>{const s=['th','st','nd','rd'],v=n%100;return n+(s[(v-20)%10]||
 function placesOf(rows){let last=null,place=0;return rows.map((r,i)=>{const v=Math.round(r.v*100)/100;if(v!==last){place=i+1;last=v}return place})}
 function balHtml(v){const r=Math.round(v*100)/100,cls=r>0?'up':r<0?'down':'even';return `<span class="bal ${cls}">${r>0?'+':r<0?'−':''}${fmt(Math.abs(r))}<small>${r>0?'up':r<0?'owes':'even'}</small></span>`}
 
-let sb=null,code=null,room=null,players=new Map(),txs=[],chan=null,sendTo=null,me=null,loadSeq=0,refetchT=null,lastTab='join';
+let sb=null,code=null,room=null,players=new Map(),txs=[],chan=null,sendTo=null,me=null,loadSeq=0,refetchT=null,lastTab='join',viewGroup='',groups=[],grpMode='none';
 
 /* identities saved on this phone: {CODE:{player_id,token,name,roomName,at}} */
 function loadIds(){try{return JSON.parse(localStorage.getItem('pr:ids')||'{}')}catch{return {}}}
@@ -30,6 +30,8 @@ function errText(e){
   if(m.includes('name_taken'))return 'Someone in this game already has that name. Pick another.';
   if(m.includes('not_authorised'))return "This phone isn't recognised for this game. Rejoin with a new name.";
   if(m.includes('not_owner'))return 'Only the person who created the game can do that.';
+  if(m.includes('group_taken'))return 'A sub-game with that name already exists. Choose “Use existing” or pick another name.';
+  if(m.includes('bad_group_name'))return 'Sub-game names must be 1–32 characters.';
   if(m.includes('bad_name')||m.includes('bad_room_name'))return 'Names must be 1–24 characters.';
   if(/fetch|network/i.test(m))return 'No connection. Check your internet and try again.';
   return 'Something went wrong. Try again.';
@@ -40,7 +42,7 @@ async function rpc(fn,args){const {data,error}=await sb.rpc(fn,args);if(error)th
 
 /* ---------- home ---------- */
 function home(msg){
-  stopRoom();show('home');tab(lastTab);
+  stopRoom();show('home');tab(lastTab);loadGroups();
   $('joinName').value||=lastName();$('newName').value||=lastName();
   $('joinErr').textContent=msg||'';
   const rs=Object.entries(loadIds()).map(([c,v])=>({code:c,...v})).sort((a,b)=>(b.at||0)-(a.at||0));
@@ -60,24 +62,79 @@ function tab(name){
 }
 document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)tab(b.dataset.tab)};
 $('myRooms').onclick=e=>{const b=e.target.closest('button[data-code]');if(b)location.hash=b.dataset.code};
-$('histList').onclick=e=>{const b=e.target.closest('button[data-code]');if(b)location.hash=b.dataset.code};
+$('histList').onclick=e=>{
+  const d=e.target.closest('button[data-del]');
+  if(d){const nm=d.dataset.name;askSure('Are you sure you want to delete this game?',`“${nm}” and its results will be removed for everyone, and its points will come off the Scoreboard. This can't be undone.`,async()=>{await rpc('delete_game',{p_code:d.dataset.del});toast('Game deleted');loadHistory()});return}
+  const b=e.target.closest('button[data-code]');if(b)location.hash=b.dataset.code};
+
+/* ---------- sub-games ---------- */
+async function loadGroups(){
+  const {data}=await sb.from('groups').select('id,name').order('name');
+  groups=data||[];
+  if(viewGroup&&!groups.some(g=>g.id===viewGroup))viewGroup='';
+  const opts=`<option value="">All games</option>`+groups.map(g=>`<option value="${esc(g.id)}">Sub-game: ${esc(g.name)}</option>`).join('');
+  for(const id of ['histFilter','scoreFilter']){$(id).innerHTML=opts;$(id).value=viewGroup}
+  const keep=$('grpOld').value;
+  $('grpOld').innerHTML=groups.length?`<option value="">Choose…</option>`+groups.map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join(''):`<option value="">No sub-games yet</option>`;
+  if(keep&&groups.some(g=>g.id===keep))$('grpOld').value=keep;
+}
+function setFilter(v){viewGroup=v;$('histFilter').value=v;$('scoreFilter').value=v;if(lastTab==='history')loadHistory();if(lastTab==='score')loadLifetime()}
+$('histFilter').onchange=e=>setFilter(e.target.value);
+$('scoreFilter').onchange=e=>setFilter(e.target.value);
+const groupName=id=>groups.find(g=>g.id===id)?.name||'';
+$('grpMode').onclick=e=>{const b=e.target.closest('[data-mode]');if(!b)return;grpMode=b.dataset.mode;
+  for(const x of $('grpMode').children)x.setAttribute('aria-pressed',x===b);
+  $('grpNewWrap').hidden=grpMode!=='new';$('grpOldWrap').hidden=grpMode!=='old';$('grpTip').hidden=grpMode!=='none';
+  if(grpMode==='old')loadGroups()};
+$('resetBoardBtn').onclick=()=>{
+  const g=viewGroup,gn=groupName(g);
+  askSure('Are you sure you want to reset the scoreboard?',g?`Everyone in the “${gn}” sub-game goes back to 0 on its scoreboard. Game history is kept.`:'Everyone goes back to 0 on the scoreboard, including every sub-game. Game history is kept.',
+    async()=>{await rpc('reset_scoreboard',{p_group:g||null});toast('Scoreboard reset');loadLifetime()})};
+
+/* ---------- name already taken? checked as you type ---------- */
+function nameChecker(getCode,input,btn,errEl){
+  let t=null,seq=0;
+  const run=async()=>{
+    const c=getCode(),n=cleanName(input.value),my=++seq;
+    if(!isCode(c)||!n||loadIds()[c]){if(errEl.dataset.taken){errEl.textContent='';errEl.dataset.taken=''}btn.disabled=false;return}
+    const {data}=await sb.from('players').select('id').eq('room_code',c).ilike('name',n.replace(/[%_\\]/g,'\\$&')).limit(1);
+    if(my!==seq)return;
+    const taken=!!(data&&data.length);
+    btn.disabled=taken;
+    if(taken){errEl.textContent=`“${n}” is already taken in this game. Pick a different name.`;errEl.dataset.taken='1'}
+    else if(errEl.dataset.taken){errEl.textContent='';errEl.dataset.taken=''}
+  };
+  const go=()=>{clearTimeout(t);t=setTimeout(run,300)};
+  return go;
+}
+const checkJoin=nameChecker(()=>$('joinCode').value.trim().toUpperCase(),$('joinName'),$('joinForm').querySelector('.pri'),$('joinErr'));
+$('joinName').oninput=checkJoin;$('joinCode').oninput=checkJoin;
+const checkHere=nameChecker(()=>code||'',$('joinHereName'),$('joinHereForm').querySelector('.pri'),$('joinHereErr'));
+$('joinHereName').oninput=checkHere;
 
 async function loadHistory(){
   if(!$('histList').children.length)$('histMsg').textContent='Loading…';
-  const {data:rooms,error}=await sb.from('rooms').select('code,name,finished_at').not('finished_at','is',null).order('finished_at',{ascending:false}).limit(100);
+  let q=sb.from('rooms').select('code,name,finished_at,group_id').not('finished_at','is',null);
+  if(viewGroup)q=q.eq('group_id',viewGroup);
+  const vg=viewGroup,{data:rooms,error}=await q.order('finished_at',{ascending:false}).limit(100);
+  if(vg!==viewGroup)return;
   if(error){$('histMsg').textContent="Can't load game history right now.";return}
-  if(!rooms.length){$('histList').innerHTML='';$('histMsg').textContent='No finished games yet. Tap “Finish game” inside a game to save its results here.';return}
+  if(!rooms.length){$('histList').innerHTML='';$('histMsg').textContent=''+(viewGroup?'No finished games in this sub-game yet.':'No finished games yet. Tap “Finish game” inside a game to save its results here.');return}
   const {data:pb}=await sb.from('player_balances').select('room_code,name,balance').in('room_code',rooms.map(r=>r.code));
   const by=new Map();for(const p of pb||[]){if(!by.has(p.room_code))by.set(p.room_code,[]);by.get(p.room_code).push(p)}
   $('histMsg').textContent='';
   $('histList').innerHTML=rooms.map(r=>{
     const ps=(by.get(r.code)||[]).sort((a,b)=>Number(b.balance)-Number(a.balance)),w=ps[0];
-    return `<button type="button" data-code="${esc(r.code)}"><span>${esc(r.name)}<br><small>${esc(dateOf(r.finished_at))} · ${ps.length} player${ps.length===1?'':'s'}${w&&Number(w.balance)>0?' · 1st: '+esc(w.name):''}</small></span><small>Results ›</small></button>`}).join('');
+    const gn=!viewGroup&&r.group_id?groupName(r.group_id):'';
+    return `<div class="item"><button type="button" data-code="${esc(r.code)}"><span>${esc(r.name)}<br><small>${esc(dateOf(r.finished_at))} · ${ps.length} player${ps.length===1?'':'s'}${w&&Number(w.balance)>0?' · 1st: '+esc(w.name):''}${gn?' · '+esc(gn):''}</small></span><small>Results ›</small></button><button type="button" class="del" data-del="${esc(r.code)}" data-name="${esc(r.name)}" aria-label="Delete ${esc(r.name)}">Delete</button></div>`}).join('');
 }
 async function loadLifetime(){
-  const {data,error}=await sb.from('lifetime_scores').select('name,total,games').order('total',{ascending:false}).limit(500);
+  const vg=viewGroup;
+  $('scoreTitle').textContent=vg?groupName(vg)+' scoreboard':'All-time scoreboard';
+  const {data,error}=await sb.rpc('scoreboard',{p_group:vg||null});
+  if(vg!==viewGroup)return;
   if(error){$('lifeBoard').innerHTML='';$('lifeMsg').textContent="Can't load the scoreboard right now.";return}
-  $('lifeMsg').textContent=data.length?'Points from every game, added up by name. Spell your name the same way each time.':'No players yet.';
+  $('lifeMsg').textContent=data.length?'Points from every game, added up by name. Spell your name the same way each time.':(vg?'No points in this sub-game yet.':'No players yet.');
   const rows=data.map(x=>({...x,v:Number(x.total)})),pl=placesOf(rows);
   $('lifeBoard').innerHTML=rows.map((x,i)=>`<div class="row"><span class="place${pl[i]===1?' p1':''}">${ordinal(pl[i])}</span><span class="av" style="background:${colorFor(x.name.toLowerCase())}">${esc(x.name.charAt(0).toUpperCase())}</span><span class="nm">${esc(x.name)}<small>${x.games} game${x.games==1?'':'s'}</small></span>${balHtml(x.v)}</div>`).join('');
 }
@@ -102,9 +159,13 @@ $('newForm').onsubmit=async e=>{
   const rn=$('newRoom').value.trim().slice(0,32),name=cleanName($('newName').value);
   if(!rn){err.textContent='Give the game a name.';return}
   if(!name){err.textContent='Enter your name.';return}
+  let gid=null;
+  if(grpMode==='new'&&!$('grpNew').value.trim()){err.textContent='Give the sub-game a name.';return}
+  if(grpMode==='old'){gid=$('grpOld').value||null;if(!gid){err.textContent='Choose a sub-game, or pick None.';return}}
   const b=e.submitter;if(b)b.disabled=true;
   try{
-    const r=await rpc('create_room',{p_room_name:rn,p_name:name});
+    if(grpMode==='new'){const g=await rpc('create_group',{p_name:$('grpNew').value});gid=g.id;$('grpNew').value='';grpMode='old';loadGroups().then(()=>{$('grpOld').value=gid;$('grpMode').querySelector('[data-mode=old]').click()})}
+    const r=await rpc('create_room',{p_room_name:rn,p_name:name,p_group:gid});
     saveId(r.room,{player_id:r.player_id,token:r.token,name,roomName:rn,at:Date.now()});setLastName(name);
     $('newRoom').value='';location.hash=r.room;
   }catch(x){err.textContent=errText(x)}finally{if(b)b.disabled=false}

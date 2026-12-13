@@ -56,6 +56,13 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 6px}
 @media(min-width:520px){.tabs{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .pane{margin-top:8px}
 form .pri{width:100%;margin-top:16px;min-height:52px;font-size:17px}
+.tip{font-size:13px;color:var(--mute);margin:6px 2px 0}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px}
+.seg button{min-height:40px;padding:0 6px;font-size:14px;background:none;color:var(--mute)}.seg button[aria-pressed=true]{background:var(--pink);color:var(--pinkInk)}
+select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.bar{display:flex;gap:8px;align-items:center;margin-top:16px}.bar select{flex:1;min-height:44px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:stretch}
+.item .del{background:var(--card);border:1px solid var(--line);color:var(--down);padding:0 14px}
 .tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--line);color:var(--mute);white-space:nowrap}
 </style>
 <section data-view="home" hidden>
@@ -78,7 +85,8 @@ form .pri{width:100%;margin-top:16px;min-height:52px;font-size:17px}
     <label for="joinCode">Game code</label>
     <input id="joinCode" maxlength="6" placeholder="e.g. K7P2QX" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.15em">
     <label for="joinName">Your name</label>
-    <input id="joinName" maxlength="24" placeholder="Use the same name every game">
+    <input id="joinName" maxlength="24" placeholder="Your name">
+    <p class="tip">Tip: use the same name every game so your points add up on the Scoreboard.</p>
     <button class="pri" type="submit">Join</button>
     <div class="err" id="joinErr"></div>
   </form>
@@ -86,17 +94,29 @@ form .pri{width:100%;margin-top:16px;min-height:52px;font-size:17px}
     <label for="newRoom">Game name</label>
     <input id="newRoom" maxlength="32" placeholder="e.g. Friday poker">
     <label for="newName">Your name</label>
-    <input id="newName" maxlength="24" placeholder="Use the same name every game">
+    <input id="newName" maxlength="24" placeholder="Your name">
+    <p class="tip">Tip: use the same name every game so your points add up on the Scoreboard.</p>
+    <label>Sub-game</label>
+    <div class="seg" id="grpMode" role="group" aria-label="Sub-game">
+      <button type="button" data-mode="none" aria-pressed="true">None</button>
+      <button type="button" data-mode="new" aria-pressed="false">Create a sub-game</button>
+      <button type="button" data-mode="old" aria-pressed="false">Use existing</button>
+    </div>
+    <p class="tip" id="grpTip">Sub-games keep a group's games and scoreboard separate from everyone else's.</p>
+    <div id="grpNewWrap" hidden><label for="grpNew">Sub-game name</label><input id="grpNew" maxlength="32" placeholder="e.g. Uni crew"></div>
+    <div id="grpOldWrap" hidden><label for="grpOld">Choose a sub-game</label><select id="grpOld"></select><p class="tip">This game starts at 0 and is saved in that sub-game.</p></div>
     <button class="pri" type="submit">Create game</button>
     <div class="err" id="newErr"></div>
   </form>
   <div class="pane" data-pane="history" hidden>
+    <div class="bar"><select id="histFilter" aria-label="Show games from"></select></div>
     <h2>Finished games</h2>
     <div class="list" id="histList"></div>
     <p class="hint" id="histMsg"></p>
   </div>
   <div class="pane" data-pane="score" hidden>
-    <h2>All-time scoreboard</h2>
+    <div class="bar"><select id="scoreFilter" aria-label="Show scoreboard for"></select><button type="button" class="sec" id="resetBoardBtn" style="color:var(--down)">Reset scoreboard</button></div>
+    <h2 id="scoreTitle">All-time scoreboard</h2>
     <div class="board" id="lifeBoard"></div>
     <p class="hint" id="lifeMsg">Points from every game, added up by name. Spell your name the same way each time.</p>
   </div>
@@ -140,6 +160,7 @@ form .pri{width:100%;margin-top:16px;min-height:52px;font-size:17px}
     <form id="joinHereForm" autocomplete="off">
       <label for="joinHereName">Your name</label>
       <input id="joinHereName" maxlength="24">
+      <p class="tip">Tip: use the same name every game so your points add up on the Scoreboard.</p>
       <button class="pri" type="submit">Join game</button>
       <div class="err" id="joinHereErr"></div>
     </form>
@@ -186,6 +207,6 @@ form .pri{width:100%;margin-top:16px;min-height:52px;font-size:17px}
 
 </main>
 <script src="supabase.js"></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
