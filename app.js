@@ -36,11 +36,16 @@ function pickHype(kind){
   const list=HYPE[kind];let last=-1;try{last=+(localStorage.getItem('pr:hype:'+kind)??-1)}catch{}
   let i=Math.floor(Math.random()*(list.length-1));if(i>=last&&last>=0)i++;   // never the same as last time
   try{localStorage.setItem('pr:hype:'+kind,String(i))}catch{}
-  return list[i];
+  return i;
 }
-function showHype(kind,name){
+/* a random message index other than `avoid` */
+function randOther(avoid){let i=Math.floor(Math.random()*(avoid==null?10:9));if(avoid!=null&&i>=avoid)i++;return i}
+function hashIdx(id){let h=0;for(const c of String(id))h=(h*31+c.charCodeAt(0))>>>0;return h%10}
+const quip=(kind,idx,name)=>HYPE[kind][idx].replace('{n}',name);
+function showHype(kind,name,idx){
   const h=document.getElementById('hype');
-  document.getElementById('hypeText').textContent=pickHype(kind).replace('{n}',name);
+  if(idx==null)idx=pickHype(kind);else try{localStorage.setItem('pr:hype:'+kind,String(idx))}catch{}
+  document.getElementById('hypeText').textContent=quip(kind,idx,name);
   h.className='hype '+kind;h.hidden=false;
   clearTimeout(hypeT);hypeT=setTimeout(()=>h.hidden=true,5000);
 }
@@ -215,7 +220,7 @@ async function fetchRoom(){
   const [rm,p,t]=await Promise.all([
     sb.from('rooms').select('code,name,owner_id,finished_at,point_value,group_id').eq('code',c).maybeSingle(),
     sb.from('players').select('id,name,created_at').eq('room_code',c),
-    sb.from('transfers').select('id,from_id,to_id,amount,created_at').eq('room_code',c).order('created_at',{ascending:false}).limit(1000)
+    sb.from('transfers').select('id,from_id,to_id,amount,created_at,loss_msg,win_msg').eq('room_code',c).order('created_at',{ascending:false}).limit(1000)
   ]);
   if(c!==code||seq!==loadSeq)return;
   if(rm.error||p.error||t.error){$('boardHint').textContent="Can't reach the game right now — scores may be out of date.";return}
@@ -225,7 +230,7 @@ async function fetchRoom(){
   /* someone sent me more than 16 while I'm watching → celebrate */
   const myId=me&&me.player_id;
   if(seenTx===null)seenTx=new Set(txs.map(x=>x.id));
-  else for(const x of txs)if(!seenTx.has(x.id)){seenTx.add(x.id);if(myId&&x.to_id===myId&&x.amount>16&&!room?.finished_at)showHype('win',nameOf(myId))}
+  else for(const x of txs)if(!seenTx.has(x.id)){seenTx.add(x.id);if(myId&&x.to_id===myId&&x.amount>16&&!room?.finished_at)showHype('win',nameOf(myId),x.win_msg)}
   $('boardHint').textContent='';render();
 }
 function scheduleFetch(){clearTimeout(refetchT);refetchT=setTimeout(fetchRoom,150)}
@@ -292,7 +297,7 @@ function render(){
   $('boardHint').textContent=!fin&&rows.length<2?'Tap Invite so friends can join.':'';
   const h=txs.slice(0,60);
   $('histEmpty').hidden=h.length>0;
-  $('hist').innerHTML=h.map(t=>`<li><span class="t"><b>${esc(t.from_id===myId?'You':nameOf(t.from_id))}</b> → <b>${esc(t.to_id===myId?'You':nameOf(t.to_id))}</b> · <b>${fmt(t.amount)}</b></span><time>${ago(t.at)}</time>${!fin&&t.from_id===myId?`<button type="button" class="ghost" data-undo="${esc(t.id)}">Undo</button>`:''}</li>`).join('');
+  $('hist').innerHTML=h.map(t=>`<li><span class="t"><b>${esc(t.from_id===myId?'You':nameOf(t.from_id))}</b> → <b>${esc(t.to_id===myId?'You':nameOf(t.to_id))}</b> · <b>${fmt(t.amount)}</b>${t.amount>16?`<small class="quip">${esc(quip('loss',t.loss_msg??hashIdx(t.id),nameOf(t.from_id)))}</small><small class="quip win">${esc(quip('win',t.win_msg??hashIdx(t.id+'w'),nameOf(t.to_id)))}</small>`:''}</span><time>${ago(t.at)}</time>${!fin&&t.from_id===myId?`<button type="button" class="ghost" data-undo="${esc(t.id)}">Undo</button>`:''}</li>`).join('');
 }
 $('board').onclick=e=>{const b=e.target.closest('.row');if(!b||b.disabled)return;openSend(b.dataset.id)};
 $('hist').onclick=async e=>{const b=e.target.closest('[data-undo]');if(!b||!me)return;b.disabled=true;
@@ -326,8 +331,9 @@ $('sendForm').onsubmit=async e=>{
   if(amount>1e9){err.textContent='That amount is too large.';return}
   const to=sendTo;if(!to||!me||to===me.player_id)return;
   $('sendGo').disabled=true;
-  try{await rpc('send_points',{p_player:me.player_id,p_token:me.token,p_to:to,p_amount:amount});closeSend();
-    if(amount>16)showHype('loss',me.name||nameOf(me.player_id));else toast(`Sent ${fmt(amount)} to ${nameOf(to)}`);
+  const big=amount>16,lossIdx=big?pickHype('loss'):null,winIdx=big?randOther(txs.find(t=>t.win_msg!=null)?.win_msg??null):null;
+  try{await rpc('send_points',{p_player:me.player_id,p_token:me.token,p_to:to,p_amount:amount,p_loss_msg:lossIdx,p_win_msg:winIdx});closeSend();
+    if(big)showHype('loss',nameOf(me.player_id),lossIdx);else toast(`Sent ${fmt(amount)} to ${nameOf(to)}`);
     fetchRoom()}
   catch(x){err.textContent=errText(x)}
   finally{$('sendGo').disabled=false}

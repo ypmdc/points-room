@@ -160,6 +160,8 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
 .hist li{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line);font-size:15px}
 .hist .t{flex:1}.hist time{color:var(--mute);font-size:13px;white-space:nowrap}
 .hist b{font-variant-numeric:tabular-nums}
+.hist .quip{display:block;font-size:13px;font-weight:500;color:var(--mute);margin-top:2px}.hist .quip::before{content:"“"}.hist .quip::after{content:"”"}
+.hist .quip.win{color:var(--deep)}
 .foot{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:24px}
 .foot button{min-height:52px}
 </style>
@@ -265,6 +267,6 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
 
 </main>
 <script src="supabase.js"></script>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
