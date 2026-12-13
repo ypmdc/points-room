@@ -11,6 +11,21 @@ const ordinal=n=>{const s=['th','st','nd','rd'],v=n%100;return n+(s[(v-20)%10]||
 function placesOf(rows){let last=null,place=0;return rows.map((r,i)=>{const v=Math.round(r.v*100)/100;if(v!==last){place=i+1;last=v}return place})}
 function balHtml(v){const r=Math.round(v*100)/100,cls=r>0?'up':r<0?'down':'even';return `<span class="bal ${cls}">${r>0?'+':r<0?'−':''}${fmt(Math.abs(r))}<small>${r>0?'up':r<0?'owes':'even'}</small></span>`}
 
+const money=c=>(c<0?'−':'')+'$'+(Math.abs(c)/100).toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2});
+/* Each person who owes splits what they owe across everyone who is up,
+   in proportion to how much each of them is up — so every winner ends up
+   with exactly their winnings. Worked in whole cents. */
+function settle(people){
+  const cred=people.filter(p=>p.c>0),debt=people.filter(p=>p.c<0),W=cred.reduce((a,p)=>a+p.c,0);
+  return debt.map(d=>{
+    const D=-d.c;if(!W)return {from:d,total:D,pays:[]};
+    const raw=cred.map(c=>({to:c,exact:D*c.c/W}));
+    raw.forEach(r=>r.cents=Math.floor(r.exact));
+    let left=D-raw.reduce((a,r)=>a+r.cents,0);
+    [...raw].sort((a,b)=>(b.exact-b.cents)-(a.exact-a.cents)).forEach(r=>{if(left>0){r.cents++;left--}});
+    return {from:d,total:D,pays:raw.filter(r=>r.cents>0)};
+  });
+}
 let sb=null,code=null,room=null,players=new Map(),txs=[],chan=null,sendTo=null,me=null,loadSeq=0,refetchT=null,lastTab='join',viewGroup='',groups=[],grpMode='none';
 
 /* identities saved on this phone: {CODE:{player_id,token,name,roomName,at}} */
@@ -32,6 +47,7 @@ function errText(e){
   if(m.includes('not_owner'))return 'Only the person who created the game can do that.';
   if(m.includes('group_taken'))return 'A sub-game with that name already exists. Choose “Use existing” or pick another name.';
   if(m.includes('bad_group_name'))return 'Sub-game names must be 1–32 characters.';
+  if(m.includes('bad_value'))return 'Enter a dollar amount above 0, like 0.10.';
   if(m.includes('bad_name')||m.includes('bad_room_name'))return 'Names must be 1–24 characters.';
   if(/fetch|network/i.test(m))return 'No connection. Check your internet and try again.';
   return 'Something went wrong. Try again.';
@@ -176,7 +192,7 @@ function stopRoom(){if(chan){sb.removeChannel(chan);chan=null}players=new Map();
 async function fetchRoom(){
   const c=code,seq=++loadSeq;
   const [rm,p,t]=await Promise.all([
-    sb.from('rooms').select('code,name,owner_id,finished_at').eq('code',c).maybeSingle(),
+    sb.from('rooms').select('code,name,owner_id,finished_at,point_value,group_id').eq('code',c).maybeSingle(),
     sb.from('players').select('id,name,created_at').eq('room_code',c),
     sb.from('transfers').select('id,from_id,to_id,amount,created_at').eq('room_code',c).order('created_at',{ascending:false}).limit(1000)
   ]);
@@ -190,7 +206,7 @@ async function fetchRoom(){
 function scheduleFetch(){clearTimeout(refetchT);refetchT=setTimeout(fetchRoom,150)}
 async function openRoom(c){
   stopRoom();code=c;show('loading');$('loadMsg').textContent='Opening game…';
-  const {data,error}=await sb.from('rooms').select('code,name,owner_id,finished_at').eq('code',c).maybeSingle();
+  const {data,error}=await sb.from('rooms').select('code,name,owner_id,finished_at,point_value,group_id').eq('code',c).maybeSingle();
   if(code!==c)return;
   if(error){$('loadMsg').textContent="Can't reach the server. Check your connection and reload.";return}
   if(!data){history.replaceState(null,'',location.pathname);home('No game with code '+c+'.');return}
@@ -225,13 +241,28 @@ function render(){
   if(!myId&&!$('joinHereName').value)$('joinHereName').value=lastName();
   const rows=[...bal.entries()].map(([id,v])=>({id,v})).sort((a,b)=>b.v-a.v||nameOf(a.id).localeCompare(nameOf(b.id)));
   const pl=placesOf(rows);
+  const pv=fin&&room.point_value?Number(room.point_value):0;
+  const cents=v=>Math.round(Math.round(v*100)/100*pv*100);
   $('board').innerHTML=rows.map(({id,v},i)=>{
     const n=nameOf(id),mine=id===myId,can=!fin&&myId&&!mine;
     return `<button type="button" class="row${mine?' mine':''}${fin?'':' noplace'}" data-id="${esc(id)}"${can?'':' disabled style="cursor:default"'}>
       ${fin?`<span class="place${pl[i]===1?' p1':''}">${ordinal(pl[i])}</span>`:''}
       <span class="av" style="background:${colorFor(n.toLowerCase())}">${esc(n.charAt(0).toUpperCase())}</span>
       <span class="nm">${esc(n)}<small>${mine?'You':can?'Tap to send points':''}</small></span>
-      ${balHtml(v)}</button>`}).join('');
+      ${pv?balHtml(v).replace('</span>',`<small class="money">${money(cents(v))}</small></span>`).replace(/<small>(up|owes|even)<\/small>/,''):balHtml(v)}</button>`}).join('');
+  $('payout').hidden=!pv;
+  if(pv){
+    const people=rows.map(r=>({id:r.id,name:nameOf(r.id),c:cents(r.v)}));
+    const who=p=>p.id===myId?'You':esc(p.name);
+    const plan=settle(people);
+    const rate=Number.isInteger(Math.round(pv*1e6)/1e4)?pv.toFixed(2):String(pv);
+    $('payTitle').textContent=`Who pays who · $${rate} per point`;
+    $('payList').innerHTML=plan.length?plan.map(d=>{
+      const mine=d.from.id===myId;
+      const list=d.pays.map(p=>`<li>Pay <b>${who(p.to)}</b> ${money(p.cents)}</li>`).join('');
+      return `<div class="pay${mine?' mine':''}"><b>${mine?'You owe':who(d.from)+' owes'}</b> a total of <b>${money(d.total)}</b>${list?`<ul>${list}</ul>`:''}</div>`}).join('')
+      :'<p class="hint">Nobody owes anything.</p>';
+  }
   $('boardHint').textContent=!fin&&rows.length<2?'Tap Invite so friends can join.':'';
   const h=txs.slice(0,60);
   $('histEmpty').hidden=h.length>0;
@@ -245,14 +276,18 @@ $('joinHereForm').onsubmit=async e=>{e.preventDefault();const err=$('joinHereErr
   try{await doJoin(code,name);me=loadIds()[code];fetchRoom()}catch(x){err.textContent=errText(x)}};
 $('backBtn').onclick=()=>{history.replaceState(null,'',location.pathname);home()};
 function inviteLink(){return location.origin+location.pathname+'#'+code}
-$('copyCode').onclick=async()=>{
-  const url=inviteLink(),text=`Join my game "${room?.name||''}" on Ysa's Points App — code ${code}`;
-  try{if(navigator.share){await navigator.share({title:"Ysa's Points App",text,url});return}}catch(x){if(x?.name==='AbortError')return}
-  try{await navigator.clipboard.writeText(url);$('copyLbl').textContent='Link copied';setTimeout(()=>$('copyLbl').textContent='Invite',1500)}catch{toast('Game code: '+code)}
+async function copyText(t){
+  try{await navigator.clipboard.writeText(t);return true}catch{}
+  try{const ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,t.length);const ok=document.execCommand('copy');ta.remove();return ok}catch{return false}
+}
+$('copyLinkBtn').onclick=async()=>{
+  const b=$('copyLinkBtn');
+  if(await copyText(inviteLink())){b.textContent='Copied!';toast('Link copied — paste it in your group chat');setTimeout(()=>b.textContent='Copy link',1800)}
+  else toast('Copy this link: '+inviteLink());
 };
 
 /* ---------- send sheet ---------- */
-$('quick').innerHTML=[10,25,50,100].map(n=>`<button type="button" data-q="${n}">${n}</button>`).join('');
+$('quick').innerHTML=[2,4,8,16,32,64].map(n=>`<button type="button" data-q="${n}">${n}</button>`).join('');
 function openSend(id){sendTo=id;$('sendTitle').textContent='Send points to '+nameOf(id);$('amt').value='';$('sendErr').textContent='';$('sendSheet').hidden=false;setTimeout(()=>$('amt').focus(),50)}
 function closeSend(){$('sendSheet').hidden=true;sendTo=null}
 $('quick').onclick=e=>{const b=e.target.closest('[data-q]');if(b){$('amt').value=b.dataset.q;$('amt').focus()}};
@@ -281,9 +316,49 @@ $('confYes').onclick=async()=>{const cb=confirmCb;if(!cb)return;$('confYes').dis
   finally{$('confYes').disabled=false;closeSure()}};
 $('resetBtn').onclick=()=>askSure('Are you sure you want to reset scores?',"Everyone goes back to 0 and this game's history is cleared. Players stay in the game.",async()=>{
   await rpc('reset_room',{p_player:me.player_id,p_token:me.token});toast('Scores reset');fetchRoom()});
-$('finishBtn').onclick=()=>askSure('Are you sure you want to finish this game?','Scores are locked, no one can send more points, and the results move to Game history.',async()=>{
-  await rpc('finish_game',{p_player:me.player_id,p_token:me.token});toast('Game finished');fetchRoom()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('confirmSheet').hidden)closeSure();else if(!$('sendSheet').hidden)closeSend()}});
+$('finishBtn').onclick=()=>askSure('Are you sure you want to finish this game?','Scores are locked, no one can send more points, and the results move to Game history.',async()=>{openValue()});
+$('valQuick').innerHTML=['0.05','0.10','0.20','0.50','1.00','2.00'].map(v=>`<button type="button" data-v="${v}">$${v}</button>`).join('');
+function openValue(){$('pointValue').value='';$('valueErr').textContent='';$('valueSheet').hidden=false;setTimeout(()=>$('pointValue').focus(),50)}
+function closeValue(){$('valueSheet').hidden=true}
+$('valQuick').onclick=e=>{const b=e.target.closest('[data-v]');if(b){$('pointValue').value='$'+b.dataset.v;$('pointValue').focus()}};
+$('valueCancel').onclick=closeValue;
+$('valueSheet').onclick=e=>{if(e.target.id==='valueSheet')closeValue()};
+$('valueForm').onsubmit=async e=>{
+  e.preventDefault();const err=$('valueErr');err.textContent='';
+  const raw=$('pointValue').value.replace(/[$,\s]/g,''),v=parseFloat(raw);
+  if(!/^\d*\.?\d+$/.test(raw)||!(v>0)){err.textContent='Enter a dollar amount above 0, like 0.10.';return}
+  if(v>100000){err.textContent='That amount is too large.';return}
+  $('valueGo').disabled=true;
+  try{await rpc('finish_game',{p_player:me.player_id,p_token:me.token,p_value:v});closeValue();toast('Game finished');fetchRoom()}
+  catch(x){err.textContent=errText(x)}
+  finally{$('valueGo').disabled=false}
+};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('confirmSheet').hidden)closeSure();else if(!$('valueSheet').hidden)closeValue();else if(!$('sendSheet').hidden)closeSend()}});
+
+/* ---------- settings & sub-games ---------- */
+$('settingsBtn').onclick=()=>show('settings');
+for(const b of document.querySelectorAll('[data-home]'))b.onclick=()=>home();
+$('openSubgames').onclick=()=>{show('subgames');drawSubgames()};
+$('sgBack').onclick=()=>show('settings');
+let sgEditing=null;
+async function drawSubgames(){
+  await loadGroups();
+  $('sgEmpty').hidden=groups.length>0;
+  $('sgList').innerHTML=groups.map(g=>g.id===sgEditing
+    ?`<form class="sg" data-id="${esc(g.id)}"><input value="${esc(g.name)}" maxlength="32" aria-label="Sub-game name"><button class="pri" type="submit">Save</button><button class="ghost" type="button" data-cancel>Cancel</button></form>`
+    :`<div class="sg" data-id="${esc(g.id)}"><span class="nm">${esc(g.name)}</span><button class="ghost" type="button" data-edit>Edit name</button><button class="ghost del" type="button" data-del>Delete</button></div>`).join('');
+  const f=$('sgList').querySelector('form input');if(f){f.focus();f.select()}
+}
+$('sgList').onclick=e=>{
+  const row=e.target.closest('[data-id]');if(!row)return;const id=row.dataset.id,g=groups.find(x=>x.id===id);
+  if(e.target.closest('[data-edit]')){sgEditing=id;$('sgErr').textContent='';drawSubgames()}
+  else if(e.target.closest('[data-cancel]')){sgEditing=null;drawSubgames()}
+  else if(e.target.closest('[data-del]'))askSure('Are you sure you want to delete this sub-game?',`“${g?.name}” will be removed. Its games stay in Game history and on the All games scoreboard.`,async()=>{await rpc('delete_group',{p_id:id});if(viewGroup===id)viewGroup='';toast('Sub-game deleted');drawSubgames()});
+};
+$('sgList').onsubmit=async e=>{e.preventDefault();const f=e.target,id=f.dataset.id,v=f.querySelector('input').value;$('sgErr').textContent='';
+  try{await rpc('rename_group',{p_id:id,p_name:v});sgEditing=null;toast('Sub-game renamed');drawSubgames()}catch(x){$('sgErr').textContent=errText(x)}};
+$('sgAdd').onsubmit=async e=>{e.preventDefault();$('sgErr').textContent='';const v=$('sgNew').value.trim();if(!v){$('sgErr').textContent='Type a name first.';return}
+  try{await rpc('create_group',{p_name:v});$('sgNew').value='';toast('Sub-game added');drawSubgames()}catch(x){$('sgErr').textContent=errText(x)}};
 
 /* ---------- start ---------- */
 function route(){const c=location.hash.slice(1).toUpperCase();if(isCode(c)){if(c!==code)openRoom(c)}else if(code)home()}

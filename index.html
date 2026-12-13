@@ -46,6 +46,8 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 6px}
 <style>
 .hero{background:var(--pink);color:var(--pinkInk);border-radius:24px;padding:28px 22px;margin:-4px 0 8px;position:relative;overflow:hidden}
 .hero p{margin:10px 0 0;font-size:17px;max-width:26ch}
+.gear{position:absolute;top:12px;right:12px;width:44px;height:44px;padding:0;border-radius:50%;background:rgb(255 255 255/.55);color:var(--pinkInk);display:grid;place-items:center;z-index:1}
+.hero h1{padding-right:44px}
 .chips{position:absolute;right:-34px;bottom:-46px;width:120px;opacity:.22}
 .hero h1,.hero p{position:relative}
 .list{display:grid;gap:8px}
@@ -67,6 +69,7 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
 </style>
 <section data-view="home" hidden>
   <div class="hero">
+    <button type="button" class="gear" id="settingsBtn" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     <h1>Ysa's Points App</h1>
     <p>Send points to friends. What you give, you lose.</p>
     <svg class="chips" viewBox="0 0 150 150" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="6"><circle cx="70" cy="80" r="48"/><circle cx="70" cy="80" r="30" stroke-dasharray="10 9"/><circle cx="108" cy="44" r="30"/><circle cx="108" cy="44" r="17" stroke-dasharray="7 6"/></g></svg>
@@ -124,7 +127,13 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
 
 <style>
 .top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
-.code{display:inline-flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);font-weight:800;letter-spacing:.14em}
+.codewrap{display:flex;align-items:center;gap:6px}
+.code{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-weight:800;letter-spacing:.14em}
+.payout{margin-top:6px}
+.pay{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:8px}
+.pay.mine{background:var(--pink);border-color:var(--pink);color:var(--pinkInk)}
+.pay b{font-weight:700}.pay ul{margin:6px 0 0;padding-left:18px}.pay li{margin:2px 0}
+.money{display:block;font-size:13px;font-weight:600;margin-top:4px}
 .board{display:grid;gap:8px;margin-top:18px}
 .row{display:grid;grid-template-columns:auto 44px minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;text-align:start;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 16px;min-height:72px;font-weight:500}
 .row.noplace{grid-template-columns:44px minmax(0,1fr) auto}
@@ -148,10 +157,33 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
 .foot{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:24px}
 .foot button{min-height:52px}
 </style>
+<style>
+.menu{display:grid;gap:8px;margin-top:20px}
+.menu button{display:flex;justify-content:space-between;align-items:center;background:var(--card);border:1px solid var(--line);min-height:60px;font-size:17px}
+.sg{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px 8px 8px 16px;min-height:60px}
+.sg .nm{font-size:17px}.sg input{min-height:44px}
+.sg .del{color:var(--down)}
+.addrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:12px}
+</style>
+<section data-view="settings" hidden>
+  <div class="top"><button class="ghost" type="button" data-home>‹ Back</button></div>
+  <h1>Settings</h1>
+  <div class="menu"><button type="button" id="openSubgames"><span>Sub-games</span><span style="color:var(--mute)">›</span></button></div>
+</section>
+<section data-view="subgames" hidden>
+  <div class="top"><button class="ghost" type="button" id="sgBack">‹ Settings</button></div>
+  <h1>Sub-games</h1>
+  <p class="hint">Sub-games keep a group's games and scoreboard separate. Deleting one keeps its games; they just stop being grouped.</p>
+  <form class="addrow" id="sgAdd" autocomplete="off"><input id="sgNew" maxlength="32" placeholder="New sub-game name" aria-label="New sub-game name"><button class="pri" type="submit">Add</button></form>
+  <div class="err" id="sgErr"></div>
+  <div class="list" id="sgList" style="margin-top:4px"></div>
+  <p class="hint" id="sgEmpty" hidden>No sub-games yet.</p>
+</section>
+
 <section data-view="room" hidden>
   <div class="top">
     <button class="ghost" id="backBtn" type="button">‹ Back</button>
-    <button class="code" id="copyCode" type="button" title="Invite friends"><span id="roomCode"></span><span id="copyLbl" style="font-weight:500;letter-spacing:0;color:var(--mute);font-size:14px">Invite</span></button>
+    <div class="codewrap" id="copyCode"><span class="code" id="roomCode" aria-label="Game code"></span><button class="pri" id="copyLinkBtn" type="button">Copy link</button></div>
   </div>
   <h1 id="roomName"></h1>
   <div class="banner" id="finishedBanner" hidden></div>
@@ -167,6 +199,10 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
   </div>
   <div class="board" id="board"></div>
   <p class="hint" id="boardHint"></p>
+  <div class="payout" id="payout" hidden>
+    <h2 id="payTitle">Who pays who</h2>
+    <div id="payList"></div>
+  </div>
   <div class="foot" id="ownerBtns" hidden>
     <button class="sec" id="resetBtn" type="button">Reset scores</button>
     <button class="pri" id="finishBtn" type="button">Finish game</button>
@@ -181,7 +217,7 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
 .sheet{background:var(--bg);width:100%;max-width:560px;border-radius:24px 24px 0 0;padding:22px 18px calc(22px + env(safe-area-inset-bottom))}
 .sheet h3{margin:0;font-size:22px}
 .amt{font-size:40px;font-weight:800;text-align:center;min-height:76px;margin-top:14px;font-variant-numeric:tabular-nums}
-.quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
 .quick button{background:var(--card);border:1px solid var(--line)}
 .acts{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:16px}
 .acts button{min-height:54px;font-size:17px}
@@ -203,10 +239,20 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
     <div class="acts" style="grid-template-columns:1fr 1fr"><button type="button" class="sec" id="confNo">No</button><button type="button" class="pri" id="confYes">Yes</button></div>
   </div>
 </div>
+<div class="sheetBg" id="valueSheet" hidden>
+  <form class="sheet" id="valueForm" autocomplete="off">
+    <h3>How much per point?</h3>
+    <p style="color:var(--mute);margin:6px 0 0">Everyone's points are multiplied by this to work out who pays who.</p>
+    <input class="amt" id="pointValue" inputmode="decimal" placeholder="$0.10" aria-label="Dollars per point">
+    <div class="quick" id="valQuick"></div>
+    <div class="err" id="valueErr"></div>
+    <div class="acts"><button type="button" class="sec" id="valueCancel">Cancel</button><button type="submit" class="pri" id="valueGo">Finish game</button></div>
+  </form>
+</div>
 <div class="toast" id="toast" hidden></div>
 
 </main>
 <script src="supabase.js"></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
