@@ -81,7 +81,7 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
     <svg class="chips" viewBox="0 0 150 150" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="6"><circle cx="70" cy="80" r="48"/><circle cx="70" cy="80" r="30" stroke-dasharray="10 9"/><circle cx="108" cy="44" r="30"/><circle cx="108" cy="44" r="17" stroke-dasharray="7 6"/></g></svg>
   </div>
   <div id="myRoomsWrap" hidden>
-    <h2>Your games</h2>
+    <h2>Current games</h2>
     <div class="list" id="myRooms"></div>
   </div>
   <div class="tabs" role="tablist">
@@ -177,6 +177,9 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
   <div class="top"><button class="ghost" type="button" data-home>‹ Back</button></div>
   <h1>Settings</h1>
   <div class="menu"><button type="button" id="openSubgames"><span>Sub-games</span><span style="color:var(--mute)">›</span></button></div>
+  <h2>Danger zone</h2>
+  <button type="button" class="sec" id="resetAllBtn" style="width:100%;min-height:56px;color:var(--down);border-color:var(--down)">Reset All Games</button>
+  <p class="tip">Erases every game, all game history and the whole scoreboard for everyone. Sub-game names are kept.</p>
 </section>
 <section data-view="subgames" hidden>
   <div class="top"><button class="ghost" type="button" id="sgBack">‹ Settings</button></div>
@@ -267,6 +270,6 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
 
 </main>
 <script src="supabase.js"></script>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

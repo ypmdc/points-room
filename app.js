@@ -88,12 +88,13 @@ function home(msg){
   $('joinName').value||=lastName();$('newName').value||=lastName();
   $('joinErr').textContent=msg||'';
   const rs=Object.entries(loadIds()).map(([c,v])=>({code:c,...v})).sort((a,b)=>(b.at||0)-(a.at||0));
-  const draw=fin=>{
-    $('myRooms').innerHTML=rs.filter(r=>!fin||!fin.has(r.code)).slice(0,6).map(r=>`<button type="button" data-code="${esc(r.code)}"><span>${esc(r.roomName||'Game')}<br><small>as ${esc(r.name)}</small></span><small style="letter-spacing:.08em">${esc(r.code)}</small></button>`).join('');
+  /* Current games: only games from this phone that still exist and aren't finished */
+  $('myRoomsWrap').hidden=true;
+  if(rs.length)sb.from('rooms').select('code,name').in('code',rs.map(r=>r.code)).is('finished_at',null).then(({data})=>{
+    if(!data)return;const open=new Map(data.map(x=>[x.code,x.name]));
+    $('myRooms').innerHTML=rs.filter(r=>open.has(r.code)).slice(0,8).map(r=>`<button type="button" data-code="${esc(r.code)}"><span>${esc(open.get(r.code)||r.roomName||'Game')}<br><small>as ${esc(r.name)}</small></span><small style="letter-spacing:.08em">${esc(r.code)}</small></button>`).join('');
     $('myRoomsWrap').hidden=!$('myRooms').children.length;
-  };
-  draw(null);
-  if(rs.length)sb.from('rooms').select('code').in('code',rs.map(r=>r.code)).not('finished_at','is',null).then(({data})=>{if(data)draw(new Set(data.map(x=>x.code)))});
+  });
 }
 function tab(name){
   lastTab=name;
@@ -347,7 +348,7 @@ $('confNo').onclick=closeSure;
 $('confirmSheet').onclick=e=>{if(e.target.id==='confirmSheet')closeSure()};
 $('confYes').onclick=async()=>{const cb=confirmCb;if(!cb)return;$('confYes').disabled=true;
   try{await cb()}catch(x){toast(errText(x))}
-  finally{$('confYes').disabled=false;closeSure()}};
+  finally{$('confYes').disabled=false;if(confirmCb===cb)closeSure()}};
 $('resetBtn').onclick=()=>askSure('Are you sure you want to reset scores?',"Everyone goes back to 0 and this game's history is cleared. Players stay in the game.",async()=>{
   await rpc('reset_room',{p_player:me.player_id,p_token:me.token});toast('Scores reset');fetchRoom()});
 $('finishBtn').onclick=()=>askSure('Are you sure you want to finish this game?','Scores are locked, no one can send more points, and the results move to Game history.',async()=>{openValue()});
@@ -399,6 +400,13 @@ $('sgList').onsubmit=async e=>{e.preventDefault();const f=e.target,id=f.dataset.
   try{await rpc('rename_group',{p_id:id,p_name:v});sgEditing=null;toast('Sub-game renamed');drawSubgames()}catch(x){$('sgErr').textContent=errText(x)}};
 $('sgAdd').onsubmit=async e=>{e.preventDefault();$('sgErr').textContent='';const v=$('sgNew').value.trim();if(!v){$('sgErr').textContent='Type a name first.';return}
   try{await rpc('create_group',{p_name:v});$('sgNew').value='';toast('Sub-game added');drawSubgames()}catch(x){$('sgErr').textContent=errText(x)}};
+
+$('resetAllBtn').onclick=()=>askSure('Are you sure you want to reset all games?','This erases every game, all game history and the whole scoreboard for everyone using the app.',async()=>{
+  askSure('Are you really sure?',"This can't be undone. Every game, every result and every score will be gone for good.",async()=>{
+    await rpc('reset_all_games',{});
+    try{localStorage.removeItem('pr:ids')}catch{}
+    toast('All games reset');home()});
+});
 
 /* ---------- start ---------- */
 function route(){const c=location.hash.slice(1).toUpperCase();if(isCode(c)){if(c!==code)openRoom(c)}else if(code)home()}
