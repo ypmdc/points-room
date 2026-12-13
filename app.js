@@ -27,7 +27,7 @@ function errText(e){
   const m=(e&&(e.message||e.details))||'';
   if(m.includes('room_not_found'))return 'No game with that code.';
   if(m.includes('game_finished'))return 'This game is finished.';
-  if(m.includes('name_taken'))return 'Someone in this game already has that name. Pick another.';
+  if(m.includes('name_taken'))return 'Name already in use for this game.';
   if(m.includes('not_authorised'))return "This phone isn't recognised for this game. Rejoin with a new name.";
   if(m.includes('not_owner'))return 'Only the person who created the game can do that.';
   if(m.includes('group_taken'))return 'A sub-game with that name already exists. Choose “Use existing” or pick another name.';
@@ -101,7 +101,7 @@ function nameChecker(getCode,input,btn,errEl){
     if(my!==seq)return;
     const taken=!!(data&&data.length);
     btn.disabled=taken;
-    if(taken){errEl.textContent=`“${n}” is already taken in this game. Pick a different name.`;errEl.dataset.taken='1'}
+    if(taken){errEl.textContent='Name already in use for this game.';errEl.dataset.taken='1'}
     else if(errEl.dataset.taken){errEl.textContent='';errEl.dataset.taken=''}
   };
   const go=()=>{clearTimeout(t);t=setTimeout(run,300)};
