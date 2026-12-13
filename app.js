@@ -54,7 +54,8 @@ function saveId(c,v){const a=loadIds();a[c]=v;try{localStorage.setItem('pr:ids',
 function lastName(){try{return localStorage.getItem('pr:name')||''}catch{return ''}}
 function setLastName(n){try{localStorage.setItem('pr:name',n)}catch{}}
 
-function show(v){for(const s of document.querySelectorAll('[data-view]'))s.hidden=s.dataset.view!==v}
+let curView=null;
+function show(v){for(const s of document.querySelectorAll('[data-view]'))s.hidden=s.dataset.view!==v;if(v!==curView){curView=v;window.scrollTo(0,0)}}
 function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,2400)}
 function colorFor(id){let h=0;for(const c of id)h=(h*31+c.charCodeAt(0))>>>0;return COLORS[h%COLORS.length]}
 function cleanName(s){return s.trim().replace(/\s+/g,' ').slice(0,24)}
@@ -313,8 +314,8 @@ $('copyLinkBtn').onclick=async()=>{
 
 /* ---------- send sheet ---------- */
 $('quick').innerHTML=[2,4,8,16,32,64].map(n=>`<button type="button" data-q="${n}">${n}</button>`).join('');
-function openSend(id){sendTo=id;$('sendTitle').textContent='Send points to '+nameOf(id);$('amt').value='';$('sendErr').textContent='';$('sendSheet').hidden=false;setTimeout(()=>$('amt').focus(),50)}
-function closeSend(){$('sendSheet').hidden=true;sendTo=null}
+function openSend(id){document.body.style.overflow='hidden';sendTo=id;$('sendTitle').textContent='Send points to '+nameOf(id);$('amt').value='';$('sendErr').textContent='';$('sendSheet').hidden=false;setTimeout(()=>$('amt').focus(),50)}
+function closeSend(){document.body.style.overflow='';$('sendSheet').hidden=true;sendTo=null}
 $('quick').onclick=e=>{const b=e.target.closest('[data-q]');if(b){$('amt').value=b.dataset.q;$('amt').focus()}};
 $('sendCancel').onclick=closeSend;
 $('sendSheet').onclick=e=>{if(e.target.id==='sendSheet')closeSend()};
@@ -345,10 +346,13 @@ $('resetBtn').onclick=()=>askSure('Are you sure you want to reset scores?',"Ever
   await rpc('reset_room',{p_player:me.player_id,p_token:me.token});toast('Scores reset');fetchRoom()});
 $('finishBtn').onclick=()=>askSure('Are you sure you want to finish this game?','Scores are locked, no one can send more points, and the results move to Game history.',async()=>{openValue()});
 $('valQuick').innerHTML=['0.05','0.10','0.20','0.50','1.00','2.00'].map(v=>`<button type="button" data-v="${v}">$${v}</button>`).join('');
-function openValue(){$('pointValue').value='';$('valueErr').textContent='';$('valueSheet').hidden=false;setTimeout(()=>$('pointValue').focus(),50)}
-function closeValue(){$('valueSheet').hidden=true}
+function openValue(){document.body.style.overflow='hidden';$('pointValue').value='';$('valueErr').textContent='';$('valueSheet').hidden=false;setTimeout(()=>$('pointValue').focus(),50)}
+function closeValue(){document.body.style.overflow='';$('valueSheet').hidden=true}
 $('valQuick').onclick=e=>{const b=e.target.closest('[data-v]');if(b){$('pointValue').value='$'+b.dataset.v;$('pointValue').focus()}};
 $('valueCancel').onclick=closeValue;
+$('noMoneyBtn').onclick=async()=>{const b=$('noMoneyBtn');b.disabled=true;$('valueErr').textContent='';
+  try{await rpc('finish_game',{p_player:me.player_id,p_token:me.token,p_value:null});closeValue();toast('Game finished');fetchRoom()}
+  catch(x){$('valueErr').textContent=errText(x)}finally{b.disabled=false}};
 $('valueSheet').onclick=e=>{if(e.target.id==='valueSheet')closeValue()};
 $('valueForm').onsubmit=async e=>{
   e.preventDefault();const err=$('valueErr');err.textContent='';

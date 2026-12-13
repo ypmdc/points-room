@@ -18,7 +18,7 @@ main{max-width:560px;margin:0 auto;padding:20px 16px 120px}
 h1{font-size:clamp(32px,8vw,44px);line-height:1.05;font-weight:800;margin:0}
 h2{font-size:15px;font-weight:600;color:var(--mute);margin:28px 0 10px}
 button,input{font:inherit;color:inherit}
-button{cursor:pointer;border:0;border-radius:14px;min-height:44px;padding:0 18px;font-weight:600}
+button{cursor:pointer;touch-action:manipulation;border:0;border-radius:14px;min-height:44px;padding:0 18px;font-weight:600}
 button:disabled{opacity:.55;cursor:default}
 button:focus-visible,input:focus-visible{outline:3px solid var(--deep);outline-offset:2px}
 .pri{background:var(--pink);color:var(--pinkInk)}.sec{background:var(--card);border:1px solid var(--line)}.ghost{background:none;color:var(--mute);padding:0 10px}
@@ -220,40 +220,44 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
 </section>
 
 <style>
-.sheetBg{position:fixed;inset:0;background:rgb(0 0 0/.45);display:flex;align-items:flex-end;justify-content:center;z-index:10}
-.sheet{background:var(--bg);width:100%;max-width:560px;border-radius:24px 24px 0 0;padding:22px 18px calc(22px + env(safe-area-inset-bottom))}
+.sheetBg{position:fixed;inset:0;background:rgb(0 0 0/.45);display:flex;align-items:flex-start;justify-content:center;z-index:10;overscroll-behavior:contain}
+.sheet{background:var(--bg);width:100%;max-width:560px;border-radius:0 0 24px 24px;padding:calc(18px + env(safe-area-inset-top)) 18px 20px;box-shadow:0 10px 30px rgb(0 0 0/.2)}
 .sheet h3{margin:0;font-size:22px}
-.amt{font-size:40px;font-weight:800;text-align:center;min-height:76px;margin-top:14px;font-variant-numeric:tabular-nums}
+.amt{font-size:40px;font-weight:800;text-align:center;min-height:76px;margin-top:12px;font-variant-numeric:tabular-nums}
 .quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
 .quick button{background:var(--card);border:1px solid var(--line)}
-.acts{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:16px}
+.acts{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:14px}
 .acts button{min-height:54px;font-size:17px}
+.acts .wide{grid-column:1/-1;min-height:48px;font-size:16px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:600;z-index:20;max-width:90vw}
 </style>
 <div class="sheetBg" id="sendSheet" hidden>
   <form class="sheet" id="sendForm" autocomplete="off">
     <h3 id="sendTitle"></h3>
-    <input class="amt" id="amt" inputmode="decimal" placeholder="0" aria-label="Amount">
-    <div class="quick" id="quick"></div>
-    <div class="err" id="sendErr"></div>
     <div class="acts"><button type="button" class="sec" id="sendCancel">Cancel</button><button type="submit" class="pri" id="sendGo">Send</button></div>
+    <div class="err" id="sendErr"></div>
+    <input class="amt" id="amt" inputmode="decimal" placeholder="0" aria-label="Amount" enterkeyhint="send">
+    <div class="quick" id="quick"></div>
   </form>
 </div>
 <div class="sheetBg" id="confirmSheet" hidden>
   <div class="sheet" role="alertdialog" aria-labelledby="confTitle">
     <h3 id="confTitle"></h3>
-    <p id="confText" style="color:var(--mute)"></p>
     <div class="acts" style="grid-template-columns:1fr 1fr"><button type="button" class="sec" id="confNo">No</button><button type="button" class="pri" id="confYes">Yes</button></div>
+    <p id="confText" style="color:var(--mute);margin:14px 0 0"></p>
   </div>
 </div>
 <div class="sheetBg" id="valueSheet" hidden>
   <form class="sheet" id="valueForm" autocomplete="off">
     <h3>How much per point?</h3>
-    <p style="color:var(--mute);margin:6px 0 0">Everyone's points are multiplied by this to work out who pays who.</p>
-    <input class="amt" id="pointValue" inputmode="decimal" placeholder="$0.10" aria-label="Dollars per point">
-    <div class="quick" id="valQuick"></div>
+    <div class="acts">
+      <button type="button" class="sec" id="valueCancel">Cancel</button><button type="submit" class="pri" id="valueGo">Finish game</button>
+      <button type="button" class="sec wide" id="noMoneyBtn">No money game</button>
+    </div>
     <div class="err" id="valueErr"></div>
-    <div class="acts"><button type="button" class="sec" id="valueCancel">Cancel</button><button type="submit" class="pri" id="valueGo">Finish game</button></div>
+    <input class="amt" id="pointValue" inputmode="decimal" placeholder="$0.10" aria-label="Dollars per point" enterkeyhint="done">
+    <div class="quick" id="valQuick"></div>
+    <p class="tip">Everyone's points are multiplied by this to work out who pays who. Choose “No money game” to just keep the points.</p>
   </form>
 </div>
 <div class="toast" id="toast" hidden></div>
@@ -261,6 +265,6 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
 
 </main>
 <script src="supabase.js"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
