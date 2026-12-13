@@ -73,7 +73,10 @@ function errText(e){
   if(m.includes('not_owner'))return 'Only the person who created the game can do that.';
   if(m.includes('group_taken'))return 'A sub-game with that name already exists. Choose “Use existing” or pick another name.';
   if(m.includes('bad_group_name'))return 'Sub-game names must be 1–32 characters.';
-  if(m.includes('bad_pass')){try{localStorage.removeItem('pr:pass')}catch{}return 'The password has changed. Refresh the page and enter the new one.'}
+  if(m.includes('kicked')){setTimeout(()=>lockOut('kicked'),0);return "You've been removed from the app."}
+  if(m.includes('bad_pin'))return 'Wrong PIN.';
+  if(m.includes('name_banned'))return 'That name has been blocked by the app owner.';
+  if(m.includes('bad_pass')){setTimeout(()=>lockOut('bad_pass'),0);try{localStorage.removeItem('pr:pass')}catch{}return 'The password has changed. Refresh the page and enter the new one.'}
   if(m.includes('bad_value'))return 'Enter a dollar amount above 0, like 0.10.';
   if(m.includes('bad_name')||m.includes('bad_room_name'))return 'Names must be 1–24 characters.';
   if(/fetch|network/i.test(m))return 'No connection. Check your internet and try again.';
@@ -108,7 +111,8 @@ document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('[data-tab]
 $('myRooms').onclick=e=>{const b=e.target.closest('button[data-code]');if(b)location.hash=b.dataset.code};
 $('histList').onclick=e=>{
   const d=e.target.closest('button[data-del]');
-  if(d){const nm=d.dataset.name;askSure('Are you sure you want to delete this game?',`“${nm}” and its results will be removed for everyone, and its points will come off the Scoreboard. This can't be undone.`,async()=>{await rpc('delete_game',{p_code:d.dataset.del});toast('Game deleted');loadHistory()});return}
+  if(d){const nm=d.dataset.name;askSure('Are you sure you want to delete this game?',`“${nm}” and its results will be removed for everyone, and its points will come off the Scoreboard. This can't be undone.`,async()=>{closeSure();const pin=await askPin('Enter the admin PIN to delete this game');if(!pin)return;
+    await rpc('delete_game',{p_code:d.dataset.del,p_pin:pin});toast('Game deleted');loadHistory()});return}
   const b=e.target.closest('button[data-code]');if(b)location.hash=b.dataset.code};
 
 /* ---------- sub-games ---------- */
@@ -133,7 +137,8 @@ $('grpMode').onclick=e=>{const b=e.target.closest('[data-mode]');if(!b)return;gr
 $('resetBoardBtn').onclick=()=>{
   const g=viewGroup,gn=groupName(g);
   askSure('Are you sure you want to reset the scoreboard?',g?`Everyone in the “${gn}” sub-game goes back to 0 on its scoreboard. Game history is kept.`:'Everyone goes back to 0 on the scoreboard, including every sub-game. Game history is kept.',
-    async()=>{await rpc('reset_scoreboard',{p_group:g||null});toast('Scoreboard reset');loadLifetime()})};
+    async()=>{closeSure();const pin=await askPin('Enter the admin PIN to reset the scoreboard');if(!pin)return;
+      await rpc('reset_scoreboard',{p_group:g||null,p_pin:pin});toast('Scoreboard reset');loadLifetime()})};
 
 /* ---------- New player / Existing player ---------- */
 let allNames=[];                       // every name that has played, A–Z
@@ -440,17 +445,81 @@ $('sgAdd').onsubmit=async e=>{e.preventDefault();$('sgErr').textContent='';const
 
 $('resetAllBtn').onclick=()=>askSure('Are you sure you want to reset all games?','This erases every game, all game history and the whole scoreboard for everyone using the app.',async()=>{
   askSure('Are you really sure?',"This can't be undone. Every game, every result and every score will be gone for good.",async()=>{
-    await rpc('reset_all_games',{});
+    closeSure();const pin=await askPin('Enter the admin PIN to reset all games');if(!pin)return;
+    await rpc('reset_all_games',{p_pin:pin});
     try{localStorage.removeItem('pr:ids')}catch{}
     toast('All games reset');home()});
 });
 
+/* ---------- admin PIN ---------- */
+let pinResolve=null;
+function askPin(title){
+  return new Promise(res=>{
+    pinResolve=res;$('pinTitle').textContent=title||'Enter the admin PIN';$('pinInput').value='';$('pinErr').textContent='';
+    $('pinSheet').hidden=false;setTimeout(()=>$('pinInput').focus(),50);
+  });
+}
+function closePin(v){$('pinSheet').hidden=true;const r=pinResolve;pinResolve=null;r&&r(v)}
+$('pinCancel').onclick=()=>closePin(null);
+$('pinSheet').onclick=e=>{if(e.target.id==='pinSheet')closePin(null)};
+$('pinForm').onsubmit=async e=>{
+  e.preventDefault();const p=$('pinInput').value.trim();if(!p){$('pinErr').textContent='Enter the PIN.';return}
+  $('pinGo').disabled=true;
+  try{const ok=await rpc('check_admin',{p_pin:p});if(ok)closePin(p);else{$('pinErr').textContent='Wrong PIN.';$('pinInput').select()}}
+  catch(x){$('pinErr').textContent=errText(x)}finally{$('pinGo').disabled=false}
+};
+
+/* ---------- Settings > Players (kick by name) ---------- */
+let adminPin=null;
+$('openPlayers').onclick=async()=>{const pin=await askPin('Enter the admin PIN to manage players');if(!pin)return;adminPin=pin;show('players');drawPlayers()};
+$('plBack').onclick=()=>{adminPin=null;show('settings')};
+async function drawPlayers(){
+  $('plMsg').textContent='Loading…';
+  try{
+    const list=await rpc('admin_players',{p_pin:adminPin});
+    $('plMsg').textContent=list.length?'':'No players yet.';
+    $('plList').innerHTML=list.map(p=>`<div class="pl" data-name="${esc(p.name)}"><span class="nm">${esc(p.name)}<small class="tip" style="margin:0">${p.banned?'Blocked':p.devices+' device'+(p.devices==1?'':'s')}</small></span>${p.banned?`<button type="button" class="ghost" data-unban>Unblock</button>`:`<button type="button" class="ghost kick" data-kick>Kick</button>`}</div>`).join('');
+  }catch(x){$('plMsg').textContent=errText(x)}
+}
+$('plList').onclick=e=>{
+  const row=e.target.closest('[data-name]');if(!row)return;const n=row.dataset.name;
+  if(e.target.closest('[data-kick]'))askSure(`Are you sure you want to kick ${n}?`,`Every phone that has played as “${n}” goes back to the password screen, and the name “${n}” can't be used again until you unblock it.`,async()=>{
+    const k=await rpc('kick_name',{p_pin:adminPin,p_name:n});toast(`${n} kicked${k?` from ${k} device${k==1?'':'s'}`:''}`);drawPlayers()});
+  else if(e.target.closest('[data-unban]'))askSure(`Unblock ${n}?`,`The name “${n}” can be used again. Phones that were kicked still need the password to get back in.`,async()=>{
+    await rpc('unban_name',{p_pin:adminPin,p_name:n});toast(`${n} unblocked`);drawPlayers()});
+};
+
+/* ---------- this device: checks in every few seconds ---------- */
+function deviceId(){
+  let d=null;try{d=localStorage.getItem('pr:dev')}catch{}
+  if(!d){d=(crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16)));try{localStorage.setItem('pr:dev',d)}catch{}}
+  return d;
+}
+let statusT=null,locked=false;
+async function checkStatus(){
+  if(!sb||locked||document.hidden)return;
+  const names=[...new Set(Object.values(loadIds()).map(v=>v.name).filter(Boolean))];
+  const {data}=await sb.rpc('device_status',{p_names:names});
+  if(data==='kicked'||data==='bad_pass')lockOut(data);
+}
+/* back to the password screen: kicked, or the password was changed */
+function lockOut(why){
+  if(locked)return;locked=true;clearInterval(statusT);
+  try{localStorage.removeItem('pr:pass');if(why==='kicked'){localStorage.removeItem('pr:dev');localStorage.removeItem('pr:ids');localStorage.removeItem('pr:name')}}catch{}
+  for(const id of ['sendSheet','confirmSheet','valueSheet','pinSheet'])$(id).hidden=true;document.body.style.overflow='';
+  stopRoom();sb=null;show('gate');
+  $('gateErr').textContent=why==='kicked'?"You've been removed from the app. Enter the password to come back.":'The password has changed. Enter the new password.';
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkStatus()});
+
 /* ---------- start ---------- */
-function route(){const c=location.hash.slice(1).toUpperCase();if(isCode(c)){if(c!==code)openRoom(c)}else if(code)home()}
+function route(){if(!sb)return;const c=location.hash.slice(1).toUpperCase();if(isCode(c)){if(c!==code)openRoom(c)}else if(code)home()}
 /* Password screen: asked once per device. The password is remembered on this
    device and checked again quietly each time the app opens; the database checks it on every change. */
+let started=false;
 function start(){
-  window.addEventListener('hashchange',route);
+  locked=false;clearInterval(statusT);statusT=setInterval(checkStatus,8000);checkStatus();
+  if(!started){started=true;window.addEventListener('hashchange',route)}
   const c=location.hash.slice(1).toUpperCase();
   if(isCode(c)){
     if(!loadIds()[c])$('joinCode').value=c;
@@ -460,14 +529,14 @@ function start(){
 if(!window.supabase){show('nodb')}else{
   const opts={auth:{persistSession:false,autoRefreshToken:false}};
   const gateClient=window.supabase.createClient(SB_URL,SB_KEY,opts);
-  const unlock=p=>{sb=window.supabase.createClient(SB_URL,SB_KEY,{...opts,global:{headers:{'x-app-pass':p}}});start()};
+  const unlock=p=>{sb=window.supabase.createClient(SB_URL,SB_KEY,{...opts,global:{headers:{'x-app-pass':p,'x-device-id':deviceId()}}});start()};
   let saved=null;try{saved=localStorage.getItem('pr:pass')}catch{}
   if(saved){
     show('loading');$('loadMsg').textContent='Opening…';
     gateClient.rpc('check_pass',{p:saved}).then(({data,error})=>{
       if(error&&!data){$('loadMsg').textContent="Can't reach the server. Check your connection and reload.";return}
       if(data)unlock(saved);
-      else{try{localStorage.removeItem('pr:pass')}catch{}show('gate')}   // password was changed
+      else{try{localStorage.removeItem('pr:pass')}catch{}show('gate');$('gateErr').textContent='The password has changed. Enter the new password.'}
     });
   }else show('gate');
   $('gateForm').onsubmit=async e=>{

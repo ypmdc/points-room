@@ -195,12 +195,17 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
 .sg{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px 8px 8px 16px;min-height:60px}
 .sg .nm{font-size:17px}.sg input{min-height:44px}
 .sg .del{color:var(--down)}
+.pl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px 8px 8px 16px;min-height:60px}
+.pl .nm small{display:block}.pl .kick{color:var(--down)}
 .addrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:12px}
 </style>
 <section data-view="settings" hidden>
   <div class="top"><button class="ghost" type="button" data-home>‹ Back</button></div>
   <h1>Settings</h1>
-  <div class="menu"><button type="button" id="openSubgames"><span>Sub-games</span><span style="color:var(--mute)">›</span></button></div>
+  <div class="menu">
+    <button type="button" id="openSubgames"><span>Sub-games</span><span style="color:var(--mute)">›</span></button>
+    <button type="button" id="openPlayers"><span>Players <small style="color:var(--mute);font-weight:500">· needs PIN</small></span><span style="color:var(--mute)">›</span></button>
+  </div>
   <h2>Danger zone</h2>
   <button type="button" class="sec" id="resetAllBtn" style="width:100%;min-height:56px;color:var(--down);border-color:var(--down)">Reset All Games</button>
   <p class="tip">Erases every game, all game history and the whole scoreboard for everyone. Sub-game names are kept.</p>
@@ -213,6 +218,14 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
   <div class="err" id="sgErr"></div>
   <div class="list" id="sgList" style="margin-top:4px"></div>
   <p class="hint" id="sgEmpty" hidden>No sub-games yet.</p>
+</section>
+
+<section data-view="players" hidden>
+  <div class="top"><button class="ghost" type="button" id="plBack">‹ Settings</button></div>
+  <h1>Players</h1>
+  <p class="hint">Kicking a name sends every phone that has played as that name back to the password screen within a few seconds, and blocks that name from being used again. They still know the password, so to keep someone out for good, also ask Claude to change the password.</p>
+  <div class="list" id="plList" style="margin-top:12px"></div>
+  <p class="hint" id="plMsg"></p>
 </section>
 
 <section data-view="room" hidden>
@@ -292,11 +305,19 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
     <p class="tip">Everyone's points are multiplied by this to work out who pays who. Choose “No money game” to just keep the points.</p>
   </form>
 </div>
+<div class="sheetBg" id="pinSheet" hidden>
+  <form class="sheet" id="pinForm" autocomplete="off">
+    <h3 id="pinTitle">Enter the admin PIN</h3>
+    <input class="amt" id="pinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" placeholder="PIN" aria-label="Admin PIN" enterkeyhint="done">
+    <div class="err" id="pinErr"></div>
+    <div class="acts"><button type="button" class="sec" id="pinCancel">Cancel</button><button type="submit" class="pri" id="pinGo">Continue</button></div>
+  </form>
+</div>
 <div class="toast" id="toast" hidden></div>
 <div class="hype" id="hype" role="status" hidden><span id="hypeText"></span><button type="button" id="hypeX" aria-label="Close message">✕</button></div>
 
 </main>
 <script src="supabase.js"></script>
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
