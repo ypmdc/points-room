@@ -3,11 +3,15 @@ const SB_URL='https://wfkhzurgrcyzefgzbxib.supabase.co';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Indma2h6dXJncmN5emVmZ3pieGliIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxMjUyNjYsImV4cCI6MjExMjcwMTI2Nn0.kKdsXTBzTuxSQBGA77eCbyA4rYARZB6BfTrlaF_ADMg';
 const $=s=>document.getElementById(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const COLORS=['#ff6b2c','#6c5ce7','#00a8a8','#e84393','#2d98da','#c47f00','#8854d0','#20bf6b'];
+const COLORS=['#d6408a','#6c5ce7','#00a8a8','#e84393','#2d98da','#c47f00','#8854d0','#20bf6b'];
 const fmt=n=>(Math.round(n*100)/100).toLocaleString(undefined,{maximumFractionDigits:2});
 const isCode=c=>/^[A-Z0-9]{6}$/.test(c);
+const ordinal=n=>{const s=['th','st','nd','rd'],v=n%100;return n+(s[(v-20)%10]||s[v]||s[0])};
+/* places: highest first; equal scores share a place */
+function placesOf(rows){let last=null,place=0;return rows.map((r,i)=>{const v=Math.round(r.v*100)/100;if(v!==last){place=i+1;last=v}return place})}
+function balHtml(v){const r=Math.round(v*100)/100,cls=r>0?'up':r<0?'down':'even';return `<span class="bal ${cls}">${r>0?'+':r<0?'−':''}${fmt(Math.abs(r))}<small>${r>0?'up':r<0?'owes':'even'}</small></span>`}
 
-let sb=null,code=null,room=null,players=new Map(),txs=[],chan=null,sendTo=null,me=null,loadSeq=0,refetchT=null;
+let sb=null,code=null,room=null,players=new Map(),txs=[],chan=null,sendTo=null,me=null,loadSeq=0,refetchT=null,lastTab='join';
 
 /* identities saved on this phone: {CODE:{player_id,token,name,roomName,at}} */
 function loadIds(){try{return JSON.parse(localStorage.getItem('pr:ids')||'{}')}catch{return {}}}
@@ -21,40 +25,73 @@ function colorFor(id){let h=0;for(const c of id)h=(h*31+c.charCodeAt(0))>>>0;ret
 function cleanName(s){return s.trim().replace(/\s+/g,' ').slice(0,24)}
 function errText(e){
   const m=(e&&(e.message||e.details))||'';
-  if(m.includes('room_not_found'))return 'No room with that code.';
-  if(m.includes('name_taken'))return 'Someone in this room already has that name. Pick another.';
-  if(m.includes('not_authorised'))return "This phone isn't recognised for this room. Rejoin with a new name.";
-  if(m.includes('not_owner'))return 'Only the person who made the room can reset it.';
+  if(m.includes('room_not_found'))return 'No game with that code.';
+  if(m.includes('game_finished'))return 'This game is finished.';
+  if(m.includes('name_taken'))return 'Someone in this game already has that name. Pick another.';
+  if(m.includes('not_authorised'))return "This phone isn't recognised for this game. Rejoin with a new name.";
+  if(m.includes('not_owner'))return 'Only the person who created the game can do that.';
   if(m.includes('bad_name')||m.includes('bad_room_name'))return 'Names must be 1–24 characters.';
   if(/fetch|network/i.test(m))return 'No connection. Check your internet and try again.';
   return 'Something went wrong. Try again.';
 }
 function ago(t){const s=(Date.now()-t)/1000;if(s<60)return 'now';if(s<3600)return Math.floor(s/60)+'m';if(s<86400)return Math.floor(s/3600)+'h';return new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short'})}
+const dateOf=t=>new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
 async function rpc(fn,args){const {data,error}=await sb.rpc(fn,args);if(error)throw error;return data}
 
 /* ---------- home ---------- */
 function home(msg){
-  stopRoom();show('home');
+  stopRoom();show('home');tab(lastTab);
   $('joinName').value||=lastName();$('newName').value||=lastName();
   $('joinErr').textContent=msg||'';
   const rs=Object.entries(loadIds()).map(([c,v])=>({code:c,...v})).sort((a,b)=>(b.at||0)-(a.at||0));
-  $('myRoomsWrap').hidden=!rs.length;
-  $('myRooms').innerHTML=rs.map(r=>`<button type="button" data-code="${esc(r.code)}"><span>${esc(r.roomName||'Room')}<br><small style="letter-spacing:0">as ${esc(r.name)}</small></span><small>${esc(r.code)}</small></button>`).join('');
+  const draw=fin=>{
+    $('myRooms').innerHTML=rs.filter(r=>!fin||!fin.has(r.code)).slice(0,6).map(r=>`<button type="button" data-code="${esc(r.code)}"><span>${esc(r.roomName||'Game')}<br><small>as ${esc(r.name)}</small></span><small style="letter-spacing:.08em">${esc(r.code)}</small></button>`).join('');
+    $('myRoomsWrap').hidden=!$('myRooms').children.length;
+  };
+  draw(null);
+  if(rs.length)sb.from('rooms').select('code').in('code',rs.map(r=>r.code)).not('finished_at','is',null).then(({data})=>{if(data)draw(new Set(data.map(x=>x.code)))});
 }
-function tab(join){$('tabJoin').setAttribute('aria-selected',join);$('tabNew').setAttribute('aria-selected',!join);$('joinForm').hidden=!join;$('newForm').hidden=join}
-$('tabJoin').onclick=()=>tab(true);$('tabNew').onclick=()=>tab(false);
+function tab(name){
+  lastTab=name;
+  for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-selected',b.dataset.tab===name);
+  for(const p of document.querySelectorAll('[data-pane]'))p.hidden=p.dataset.pane!==name;
+  if(name==='history')loadHistory();
+  if(name==='score')loadLifetime();
+}
+document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)tab(b.dataset.tab)};
 $('myRooms').onclick=e=>{const b=e.target.closest('button[data-code]');if(b)location.hash=b.dataset.code};
+$('histList').onclick=e=>{const b=e.target.closest('button[data-code]');if(b)location.hash=b.dataset.code};
+
+async function loadHistory(){
+  if(!$('histList').children.length)$('histMsg').textContent='Loading…';
+  const {data:rooms,error}=await sb.from('rooms').select('code,name,finished_at').not('finished_at','is',null).order('finished_at',{ascending:false}).limit(100);
+  if(error){$('histMsg').textContent="Can't load game history right now.";return}
+  if(!rooms.length){$('histList').innerHTML='';$('histMsg').textContent='No finished games yet. Tap “Finish game” inside a game to save its results here.';return}
+  const {data:pb}=await sb.from('player_balances').select('room_code,name,balance').in('room_code',rooms.map(r=>r.code));
+  const by=new Map();for(const p of pb||[]){if(!by.has(p.room_code))by.set(p.room_code,[]);by.get(p.room_code).push(p)}
+  $('histMsg').textContent='';
+  $('histList').innerHTML=rooms.map(r=>{
+    const ps=(by.get(r.code)||[]).sort((a,b)=>Number(b.balance)-Number(a.balance)),w=ps[0];
+    return `<button type="button" data-code="${esc(r.code)}"><span>${esc(r.name)}<br><small>${esc(dateOf(r.finished_at))} · ${ps.length} player${ps.length===1?'':'s'}${w&&Number(w.balance)>0?' · 1st: '+esc(w.name):''}</small></span><small>Results ›</small></button>`}).join('');
+}
+async function loadLifetime(){
+  const {data,error}=await sb.from('lifetime_scores').select('name,total,games').order('total',{ascending:false}).limit(500);
+  if(error){$('lifeBoard').innerHTML='';$('lifeMsg').textContent="Can't load the scoreboard right now.";return}
+  $('lifeMsg').textContent=data.length?'Points from every game, added up by name. Spell your name the same way each time.':'No players yet.';
+  const rows=data.map(x=>({...x,v:Number(x.total)})),pl=placesOf(rows);
+  $('lifeBoard').innerHTML=rows.map((x,i)=>`<div class="row"><span class="place${pl[i]===1?' p1':''}">${ordinal(pl[i])}</span><span class="av" style="background:${colorFor(x.name.toLowerCase())}">${esc(x.name.charAt(0).toUpperCase())}</span><span class="nm">${esc(x.name)}<small>${x.games} game${x.games==1?'':'s'}</small></span>${balHtml(x.v)}</div>`).join('');
+}
 
 async function doJoin(c,name){
   const r=await rpc('join_room',{p_code:c,p_name:name});
   const {data}=await sb.from('rooms').select('name').eq('code',r.room).maybeSingle();
-  saveId(r.room,{player_id:r.player_id,token:r.token,name,roomName:data?.name||'Room',at:Date.now()});
+  saveId(r.room,{player_id:r.player_id,token:r.token,name,roomName:data?.name||'Game',at:Date.now()});
   setLastName(name);return r.room;
 }
 $('joinForm').onsubmit=async e=>{
   e.preventDefault();const err=$('joinErr');err.textContent='';
   const c=$('joinCode').value.trim().toUpperCase(),name=cleanName($('joinName').value);
-  if(!isCode(c)){err.textContent='Room codes are 6 letters or numbers.';return}
+  if(!isCode(c)){err.textContent='Game codes are 6 letters or numbers.';return}
   if(loadIds()[c]){location.hash=c;return}
   if(!name){err.textContent='Enter your name.';return}
   const b=e.submitter;if(b)b.disabled=true;
@@ -63,73 +100,81 @@ $('joinForm').onsubmit=async e=>{
 $('newForm').onsubmit=async e=>{
   e.preventDefault();const err=$('newErr');err.textContent='';
   const rn=$('newRoom').value.trim().slice(0,32),name=cleanName($('newName').value);
-  if(!rn){err.textContent='Give the room a name.';return}
+  if(!rn){err.textContent='Give the game a name.';return}
   if(!name){err.textContent='Enter your name.';return}
   const b=e.submitter;if(b)b.disabled=true;
   try{
     const r=await rpc('create_room',{p_room_name:rn,p_name:name});
     saveId(r.room,{player_id:r.player_id,token:r.token,name,roomName:rn,at:Date.now()});setLastName(name);
-    location.hash=r.room;
+    $('newRoom').value='';location.hash=r.room;
   }catch(x){err.textContent=errText(x)}finally{if(b)b.disabled=false}
 };
 
-/* ---------- room ---------- */
+/* ---------- game ---------- */
 function stopRoom(){if(chan){sb.removeChannel(chan);chan=null}players=new Map();txs=[];room=null;code=null;me=null}
 async function fetchRoom(){
   const c=code,seq=++loadSeq;
-  const [p,t]=await Promise.all([
+  const [rm,p,t]=await Promise.all([
+    sb.from('rooms').select('code,name,owner_id,finished_at').eq('code',c).maybeSingle(),
     sb.from('players').select('id,name,created_at').eq('room_code',c),
     sb.from('transfers').select('id,from_id,to_id,amount,created_at').eq('room_code',c).order('created_at',{ascending:false}).limit(1000)
   ]);
   if(c!==code||seq!==loadSeq)return;
-  if(p.error||t.error){$('boardHint').textContent="Can't reach the room right now — scores may be out of date.";return}
+  if(rm.error||p.error||t.error){$('boardHint').textContent="Can't reach the game right now — scores may be out of date.";return}
+  if(rm.data)room=rm.data;
   players=new Map(p.data.map(x=>[x.id,x]));
   txs=t.data.map(x=>({...x,amount:Number(x.amount),at:Date.parse(x.created_at)}));
-  $('boardHint').dataset.err='';render();
+  $('boardHint').textContent='';render();
 }
 function scheduleFetch(){clearTimeout(refetchT);refetchT=setTimeout(fetchRoom,150)}
 async function openRoom(c){
-  stopRoom();code=c;show('loading');$('loadMsg').textContent='Opening room…';
-  const {data,error}=await sb.from('rooms').select('code,name,owner_id').eq('code',c).maybeSingle();
+  stopRoom();code=c;show('loading');$('loadMsg').textContent='Opening game…';
+  const {data,error}=await sb.from('rooms').select('code,name,owner_id,finished_at').eq('code',c).maybeSingle();
   if(code!==c)return;
   if(error){$('loadMsg').textContent="Can't reach the server. Check your connection and reload.";return}
-  if(!data){history.replaceState(null,'',location.pathname);home('No room with code '+c+'.');return}
+  if(!data){history.replaceState(null,'',location.pathname);home('No game with code '+c+'.');return}
   room=data;me=loadIds()[c]||null;
   if(me){me={...me,roomName:room.name,at:Date.now()};saveId(c,me)}
   $('roomCode').textContent=c;$('roomName').textContent=room.name;
   show('room');$('board').innerHTML='';$('hist').innerHTML='';
   await fetchRoom();
+  if(room.finished_at)return;
   chan=sb.channel('room-'+c)
     .on('postgres_changes',{event:'*',schema:'public',table:'transfers',filter:'room_code=eq.'+c},scheduleFetch)
     .on('postgres_changes',{event:'*',schema:'public',table:'players',filter:'room_code=eq.'+c},scheduleFetch)
+    .on('postgres_changes',{event:'*',schema:'public',table:'rooms',filter:'code=eq.'+c},scheduleFetch)
     .subscribe(s=>{if(s==='SUBSCRIBED')scheduleFetch()});
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&code)fetchRoom()});
-setInterval(()=>{if(!document.hidden&&code)fetchRoom()},30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&code&&!room?.finished_at)fetchRoom()});
+setInterval(()=>{if(!document.hidden&&code&&!room?.finished_at)fetchRoom()},30000);
 
 function nameOf(id){return players.get(id)?.name||'Someone'}
 function render(){
   if(!room)return;
+  const fin=!!room.finished_at;
   const myId=me&&players.has(me.player_id)?me.player_id:null;
   if(me&&!myId&&players.size)me=null;
-  $('resetBtn').hidden=!myId||room.owner_id!==myId;
+  $('ownerBtns').hidden=fin||!myId||room.owner_id!==myId;
+  $('copyCode').hidden=fin;
+  $('finishedBanner').hidden=!fin;
+  if(fin)$('finishedBanner').textContent='Final results · finished '+dateOf(room.finished_at);
   const bal=new Map([...players.keys()].map(k=>[k,0]));
   for(const t of txs){bal.set(t.from_id,(bal.get(t.from_id)||0)-t.amount);bal.set(t.to_id,(bal.get(t.to_id)||0)+t.amount)}
-  $('joinHere').hidden=!!myId;
+  $('joinHere').hidden=!!myId||fin;
   if(!myId&&!$('joinHereName').value)$('joinHereName').value=lastName();
-  const rows=[...bal.entries()].sort((a,b)=>b[1]-a[1]||nameOf(a[0]).localeCompare(nameOf(b[0])));
-  $('board').innerHTML=rows.map(([id,v])=>{
-    const r=Math.round(v*100)/100,cls=r>0?'up':r<0?'down':'even';
-    const lbl=r>0?'up':r<0?'owes':'even';
-    const n=nameOf(id),mine=id===myId;
-    return `<button type="button" class="row${mine?' mine':''}" data-id="${esc(id)}"${mine||!myId?' disabled style="cursor:default"':''}>
-      <span class="av" style="background:${colorFor(id)}">${esc(n.charAt(0).toUpperCase())}</span>
-      <span class="nm">${esc(n)}<small>${mine?'You':myId?'Tap to send points':''}</small></span>
-      <span class="bal ${cls}">${r>0?'+':r<0?'−':''}${fmt(Math.abs(r))}<small>${lbl}</small></span></button>`}).join('');
-  $('boardHint').textContent=rows.length<2?'Share the room code so friends can join.':'';
+  const rows=[...bal.entries()].map(([id,v])=>({id,v})).sort((a,b)=>b.v-a.v||nameOf(a.id).localeCompare(nameOf(b.id)));
+  const pl=placesOf(rows);
+  $('board').innerHTML=rows.map(({id,v},i)=>{
+    const n=nameOf(id),mine=id===myId,can=!fin&&myId&&!mine;
+    return `<button type="button" class="row${mine?' mine':''}${fin?'':' noplace'}" data-id="${esc(id)}"${can?'':' disabled style="cursor:default"'}>
+      ${fin?`<span class="place${pl[i]===1?' p1':''}">${ordinal(pl[i])}</span>`:''}
+      <span class="av" style="background:${colorFor(n.toLowerCase())}">${esc(n.charAt(0).toUpperCase())}</span>
+      <span class="nm">${esc(n)}<small>${mine?'You':can?'Tap to send points':''}</small></span>
+      ${balHtml(v)}</button>`}).join('');
+  $('boardHint').textContent=!fin&&rows.length<2?'Tap Invite so friends can join.':'';
   const h=txs.slice(0,60);
   $('histEmpty').hidden=h.length>0;
-  $('hist').innerHTML=h.map(t=>`<li><span class="t"><b>${esc(t.from_id===myId?'You':nameOf(t.from_id))}</b> → <b>${esc(t.to_id===myId?'You':nameOf(t.to_id))}</b> · <b>${fmt(t.amount)}</b></span><time>${ago(t.at)}</time>${t.from_id===myId?`<button type="button" class="ghost" data-undo="${esc(t.id)}">Undo</button>`:''}</li>`).join('');
+  $('hist').innerHTML=h.map(t=>`<li><span class="t"><b>${esc(t.from_id===myId?'You':nameOf(t.from_id))}</b> → <b>${esc(t.to_id===myId?'You':nameOf(t.to_id))}</b> · <b>${fmt(t.amount)}</b></span><time>${ago(t.at)}</time>${!fin&&t.from_id===myId?`<button type="button" class="ghost" data-undo="${esc(t.id)}">Undo</button>`:''}</li>`).join('');
 }
 $('board').onclick=e=>{const b=e.target.closest('.row');if(!b||b.disabled)return;openSend(b.dataset.id)};
 $('hist').onclick=async e=>{const b=e.target.closest('[data-undo]');if(!b||!me)return;b.disabled=true;
@@ -140,9 +185,9 @@ $('joinHereForm').onsubmit=async e=>{e.preventDefault();const err=$('joinHereErr
 $('backBtn').onclick=()=>{history.replaceState(null,'',location.pathname);home()};
 function inviteLink(){return location.origin+location.pathname+'#'+code}
 $('copyCode').onclick=async()=>{
-  const url=inviteLink(),text=`Join my points room "${room?.name||''}" — code ${code}`;
-  try{if(navigator.share){await navigator.share({title:'Points room',text,url});return}}catch(x){if(x?.name==='AbortError')return}
-  try{await navigator.clipboard.writeText(url);$('copyLbl').textContent='Link copied';setTimeout(()=>$('copyLbl').textContent='Invite',1500)}catch{toast('Room code: '+code)}
+  const url=inviteLink(),text=`Join my game "${room?.name||''}" on Ysa's Points App — code ${code}`;
+  try{if(navigator.share){await navigator.share({title:"Ysa's Points App",text,url});return}}catch(x){if(x?.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(url);$('copyLbl').textContent='Link copied';setTimeout(()=>$('copyLbl').textContent='Invite',1500)}catch{toast('Game code: '+code)}
 };
 
 /* ---------- send sheet ---------- */
@@ -164,13 +209,20 @@ $('sendForm').onsubmit=async e=>{
   finally{$('sendGo').disabled=false}
 };
 
-/* ---------- reset ---------- */
-$('resetBtn').onclick=()=>$('confirmSheet').hidden=false;
-$('confNo').onclick=()=>$('confirmSheet').hidden=true;
-$('confYes').onclick=async()=>{$('confYes').disabled=true;
-  try{await rpc('reset_room',{p_player:me.player_id,p_token:me.token});toast('Scores reset');fetchRoom()}
-  catch(x){toast(errText(x))}
-  finally{$('confYes').disabled=false;$('confirmSheet').hidden=true}};
+/* ---------- reset & finish, each with an "are you sure" popup ---------- */
+let confirmCb=null;
+function askSure(title,text,onYes){$('confTitle').textContent=title;$('confText').textContent=text;confirmCb=onYes;$('confirmSheet').hidden=false;$('confNo').focus()}
+function closeSure(){$('confirmSheet').hidden=true;confirmCb=null}
+$('confNo').onclick=closeSure;
+$('confirmSheet').onclick=e=>{if(e.target.id==='confirmSheet')closeSure()};
+$('confYes').onclick=async()=>{const cb=confirmCb;if(!cb)return;$('confYes').disabled=true;
+  try{await cb()}catch(x){toast(errText(x))}
+  finally{$('confYes').disabled=false;closeSure()}};
+$('resetBtn').onclick=()=>askSure('Are you sure you want to reset scores?',"Everyone goes back to 0 and this game's history is cleared. Players stay in the game.",async()=>{
+  await rpc('reset_room',{p_player:me.player_id,p_token:me.token});toast('Scores reset');fetchRoom()});
+$('finishBtn').onclick=()=>askSure('Are you sure you want to finish this game?','Scores are locked, no one can send more points, and the results move to Game history.',async()=>{
+  await rpc('finish_game',{p_player:me.player_id,p_token:me.token});toast('Game finished');fetchRoom()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('confirmSheet').hidden)closeSure();else if(!$('sendSheet').hidden)closeSend()}});
 
 /* ---------- start ---------- */
 function route(){const c=location.hash.slice(1).toUpperCase();if(isCode(c)){if(c!==code)openRoom(c)}else if(code)home()}

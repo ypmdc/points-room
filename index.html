@@ -3,16 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#ff6b2c">
+<meta name="theme-color" content="#ffcfe7">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Points">
-<title>Points room</title>
-<meta name="description" content="A shared points room where friends join with a six-letter code and send each other points from their phones. Every transfer is zero-sum: the sender loses what the receiver gains. A live scoreboard shows who is up and who owes, with a history of transfers and undo. Like a poker chip ledger, IOU tracker or group scoreboard.">
+<meta name="apple-mobile-web-app-title" content="Ysa's Points">
+<title>Ysa's Points App</title>
+<meta name="description" content="Send points to friends in a shared game. What you give, you lose: every game adds up to zero.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f6f4ef,#121318);--card:light-dark(#fff,#1c1e25);--ink:light-dark(#16171c,#f3f2ee);--mute:light-dark(#6b6c73,#9a9ba3);--line:light-dark(#e4e1d9,#2b2d36);--acc:#ff6b2c;--up:light-dark(#0f8a5f,#3ddc97);--down:light-dark(#d4312f,#ff6b6b)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light dark;--bg:light-dark(#fff8fb,#17131a);--card:light-dark(#fff,#221c25);--ink:light-dark(#1d1420,#f7eef3);--mute:light-dark(#6f6470,#a99fab);--line:light-dark(#f1dbe6,#352c39);--pink:#ffcfe7;--pinkInk:#3b1027;--deep:#d6408a;--up:light-dark(#0f8a5f,#3ddc97);--down:light-dark(#d4312f,#ff6b6b)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 main{max-width:560px;margin:0 auto;padding:20px 16px 120px}
@@ -20,11 +19,13 @@ h1{font-size:clamp(32px,8vw,44px);line-height:1.05;font-weight:800;margin:0}
 h2{font-size:15px;font-weight:600;color:var(--mute);margin:28px 0 10px}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer;border:0;border-radius:14px;min-height:44px;padding:0 18px;font-weight:600}
-button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.pri{background:var(--acc);color:#fff}.sec{background:var(--card);border:1px solid var(--line)}.ghost{background:none;color:var(--mute);padding:0 10px}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid var(--deep);outline-offset:2px}
+.pri{background:var(--pink);color:var(--pinkInk)}.sec{background:var(--card);border:1px solid var(--line)}.ghost{background:none;color:var(--mute);padding:0 10px}
 input{width:100%;font-size:16px;min-height:50px;padding:0 16px;border-radius:14px;border:1px solid var(--line);background:var(--card)}
 label{display:block;font-size:14px;color:var(--mute);margin:12px 0 6px}
 .err{color:var(--down);font-size:14px;min-height:20px;margin-top:8px}
+.hint{color:var(--mute);font-size:14px;margin:10px 2px 0}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -33,100 +34,124 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 6px}
 <main>
 
 <section data-view="loading">
-  <h1>Points room</h1>
+  <h1>Ysa's Points App</h1>
   <p id="loadMsg" style="color:var(--mute)">Opening…</p>
 </section>
 
 <section data-view="nodb" hidden>
-  <h1>Points room</h1>
+  <h1>Ysa's Points App</h1>
   <p>Can't reach the points server. Check your connection and reload.</p>
 </section>
 
 <style>
-.hero{background:var(--acc);color:#fff;border-radius:24px;padding:28px 22px;margin:-4px 0 8px;position:relative;overflow:hidden}
-.hero p{margin:8px 0 0;font-size:17px;max-width:30ch;opacity:.95}
-.chips{position:absolute;right:-18px;bottom:-22px;width:150px;opacity:.9}
-.rooms{display:grid;gap:8px}
-.rooms button{display:flex;justify-content:space-between;align-items:center;text-align:start;background:var(--card);border:1px solid var(--line);min-height:60px}
-.rooms small{color:var(--mute);font-weight:500;letter-spacing:.08em}
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px;margin-top:24px}
-.tabs button{background:none;color:var(--mute)}.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.hero{background:var(--pink);color:var(--pinkInk);border-radius:24px;padding:28px 22px;margin:-4px 0 8px;position:relative;overflow:hidden}
+.hero p{margin:10px 0 0;font-size:17px;max-width:26ch}
+.chips{position:absolute;right:-18px;bottom:-22px;width:150px;opacity:.22}
+.list{display:grid;gap:8px}
+.list button{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:start;background:var(--card);border:1px solid var(--line);min-height:64px;padding:10px 16px}
+.list small{color:var(--mute);font-weight:500}
+.tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:4px;margin-top:20px}
+.tabs button{background:none;color:var(--mute);padding:0 8px}.tabs button[aria-selected=true]{background:var(--pink);color:var(--pinkInk)}
+@media(min-width:520px){.tabs{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.pane{margin-top:8px}
 form .pri{width:100%;margin-top:16px;min-height:52px;font-size:17px}
+.tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--line);color:var(--mute);white-space:nowrap}
 </style>
 <section data-view="home" hidden>
   <div class="hero">
-    <h1>Points room</h1>
-    <p>Send points to friends. What you give, you lose — the room always adds up to zero.</p>
-    <svg class="chips" viewBox="0 0 150 150" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="6"><circle cx="70" cy="80" r="48"/><circle cx="70" cy="80" r="30" stroke-dasharray="10 9"/><circle cx="108" cy="44" r="30"/><circle cx="108" cy="44" r="17" stroke-dasharray="7 6"/></g></svg>
+    <h1>Ysa's Points App</h1>
+    <p>Send points to friends. What you give, you lose.</p>
+    <svg class="chips" viewBox="0 0 150 150" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="6"><circle cx="70" cy="80" r="48"/><circle cx="70" cy="80" r="30" stroke-dasharray="10 9"/><circle cx="108" cy="44" r="30"/><circle cx="108" cy="44" r="17" stroke-dasharray="7 6"/></g></svg>
   </div>
   <div id="myRoomsWrap" hidden>
-    <h2>Your rooms</h2>
-    <div class="rooms" id="myRooms"></div>
+    <h2>Your games</h2>
+    <div class="list" id="myRooms"></div>
   </div>
   <div class="tabs" role="tablist">
-    <button type="button" role="tab" id="tabJoin" aria-selected="true">Join a room</button>
-    <button type="button" role="tab" id="tabNew" aria-selected="false">Create a room</button>
+    <button type="button" role="tab" data-tab="join" aria-selected="true">Join a game</button>
+    <button type="button" role="tab" data-tab="new" aria-selected="false">Create a Game</button>
+    <button type="button" role="tab" data-tab="history" aria-selected="false">Game history</button>
+    <button type="button" role="tab" data-tab="score" aria-selected="false">Scoreboard</button>
   </div>
-  <form id="joinForm" autocomplete="off">
-    <label for="joinCode">Room code</label>
+  <form class="pane" data-pane="join" id="joinForm" autocomplete="off">
+    <label for="joinCode">Game code</label>
     <input id="joinCode" maxlength="6" placeholder="e.g. K7P2QX" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.15em">
     <label for="joinName">Your name</label>
-    <input id="joinName" maxlength="24" placeholder="What others will see">
+    <input id="joinName" maxlength="24" placeholder="Use the same name every game">
     <button class="pri" type="submit">Join</button>
     <div class="err" id="joinErr"></div>
   </form>
-  <form id="newForm" autocomplete="off" hidden>
-    <label for="newRoom">Room name</label>
+  <form class="pane" data-pane="new" id="newForm" autocomplete="off" hidden>
+    <label for="newRoom">Game name</label>
     <input id="newRoom" maxlength="32" placeholder="e.g. Friday poker">
     <label for="newName">Your name</label>
-    <input id="newName" maxlength="24" placeholder="What others will see">
-    <button class="pri" type="submit">Create room</button>
+    <input id="newName" maxlength="24" placeholder="Use the same name every game">
+    <button class="pri" type="submit">Create game</button>
     <div class="err" id="newErr"></div>
   </form>
+  <div class="pane" data-pane="history" hidden>
+    <h2>Finished games</h2>
+    <div class="list" id="histList"></div>
+    <p class="hint" id="histMsg"></p>
+  </div>
+  <div class="pane" data-pane="score" hidden>
+    <h2>All-time scoreboard</h2>
+    <div class="board" id="lifeBoard"></div>
+    <p class="hint" id="lifeMsg">Points from every game, added up by name. Spell your name the same way each time.</p>
+  </div>
 </section>
 
 <style>
 .top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .code{display:inline-flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);font-weight:800;letter-spacing:.14em}
 .board{display:grid;gap:8px;margin-top:18px}
-.row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;text-align:start;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 16px;min-height:72px;font-weight:500}
-.row.mine{border-color:var(--acc);border-width:2px}
+.row{display:grid;grid-template-columns:auto 44px minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;text-align:start;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 16px;min-height:72px;font-weight:500}
+.row.noplace{grid-template-columns:44px minmax(0,1fr) auto}
+.row.mine{background:var(--pink);border-color:var(--pink);color:var(--pinkInk)}
+.row.mine .nm small{color:var(--pinkInk);opacity:.75}
+.row:disabled{opacity:1}
+.place{font-weight:800;font-size:15px;min-width:34px;text-align:center}
+.place.p1{font-size:18px}
 .av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;font-size:18px}
 .nm{font-size:18px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nm small{display:block;font-size:13px;color:var(--mute);font-weight:500}
 .bal{text-align:end;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
-.bal small{display:block;font-size:12px;font-weight:600;margin-top:4px;letter-spacing:.02em}
+.bal small{display:block;font-size:12px;font-weight:600;margin-top:4px}
 .up{color:var(--up)}.down{color:var(--down)}.even{color:var(--mute)}
-.hint{color:var(--mute);font-size:14px;margin:10px 2px 0}
+.row.mine .bal{color:var(--pinkInk)}
+.banner{background:var(--pink);color:var(--pinkInk);border-radius:14px;padding:10px 14px;font-weight:600;margin-top:14px}
 .hist{list-style:none;padding:0;margin:0;display:grid;gap:2px}
 .hist li{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line);font-size:15px}
 .hist .t{flex:1}.hist time{color:var(--mute);font-size:13px;white-space:nowrap}
 .hist b{font-variant-numeric:tabular-nums}
-.foot{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}
+.foot{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:24px}
+.foot button{min-height:52px}
 </style>
 <section data-view="room" hidden>
   <div class="top">
-    <button class="ghost" id="backBtn" type="button">‹ Rooms</button>
+    <button class="ghost" id="backBtn" type="button">‹ Back</button>
     <button class="code" id="copyCode" type="button" title="Invite friends"><span id="roomCode"></span><span id="copyLbl" style="font-weight:500;letter-spacing:0;color:var(--mute);font-size:14px">Invite</span></button>
   </div>
   <h1 id="roomName"></h1>
+  <div class="banner" id="finishedBanner" hidden></div>
   <div id="joinHere" hidden>
-    <p>You're not in this room yet.</p>
+    <p>You're not in this game yet.</p>
     <form id="joinHereForm" autocomplete="off">
       <label for="joinHereName">Your name</label>
       <input id="joinHereName" maxlength="24">
-      <button class="pri" type="submit">Join room</button>
+      <button class="pri" type="submit">Join game</button>
       <div class="err" id="joinHereErr"></div>
     </form>
   </div>
   <div class="board" id="board"></div>
   <p class="hint" id="boardHint"></p>
+  <div class="foot" id="ownerBtns" hidden>
+    <button class="sec" id="resetBtn" type="button">Reset scores</button>
+    <button class="pri" id="finishBtn" type="button">Finish game</button>
+  </div>
   <h2>History</h2>
   <ul class="hist" id="hist"></ul>
   <p class="hint" id="histEmpty">No points sent yet.</p>
-  <div class="foot">
-    <button class="sec" id="resetBtn" type="button" hidden>Reset scores</button>
-  </div>
 </section>
 
 <style>
@@ -150,16 +175,16 @@ form .pri{width:100%;margin-top:16px;min-height:52px;font-size:17px}
   </form>
 </div>
 <div class="sheetBg" id="confirmSheet" hidden>
-  <div class="sheet">
-    <h3>Reset all scores?</h3>
-    <p style="color:var(--mute)">This deletes the whole history and puts everyone back to 0. Players stay in the room.</p>
-    <div class="acts"><button type="button" class="sec" id="confNo">Cancel</button><button type="button" class="pri" id="confYes" style="background:var(--down)">Reset</button></div>
+  <div class="sheet" role="alertdialog" aria-labelledby="confTitle">
+    <h3 id="confTitle"></h3>
+    <p id="confText" style="color:var(--mute)"></p>
+    <div class="acts" style="grid-template-columns:1fr 1fr"><button type="button" class="sec" id="confNo">No</button><button type="button" class="pri" id="confYes">Yes</button></div>
   </div>
 </div>
 <div class="toast" id="toast" hidden></div>
 
 </main>
 <script src="supabase.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
