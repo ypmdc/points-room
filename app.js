@@ -73,6 +73,7 @@ function errText(e){
   if(m.includes('not_owner'))return 'Only the person who created the game can do that.';
   if(m.includes('group_taken'))return 'A sub-game with that name already exists. Choose “Use existing” or pick another name.';
   if(m.includes('bad_group_name'))return 'Sub-game names must be 1–32 characters.';
+  if(m.includes('bad_pass'))return 'Password needed. Refresh the page and enter it again.';
   if(m.includes('bad_value'))return 'Enter a dollar amount above 0, like 0.10.';
   if(m.includes('bad_name')||m.includes('bad_room_name'))return 'Names must be 1–24 characters.';
   if(/fetch|network/i.test(m))return 'No connection. Check your internet and try again.';
@@ -410,13 +411,32 @@ $('resetAllBtn').onclick=()=>askSure('Are you sure you want to reset all games?'
 
 /* ---------- start ---------- */
 function route(){const c=location.hash.slice(1).toUpperCase();if(isCode(c)){if(c!==code)openRoom(c)}else if(code)home()}
-if(!window.supabase){show('nodb')}else{
-  sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+/* Password screen: asked every time the app is opened or refreshed.
+   The password is only kept in memory, and the database checks it on every change. */
+function start(){
   window.addEventListener('hashchange',route);
   const c=location.hash.slice(1).toUpperCase();
   if(isCode(c)){
     if(!loadIds()[c])$('joinCode').value=c;
     openRoom(c);
   }else home();
+}
+if(!window.supabase){show('nodb')}else{
+  const opts={auth:{persistSession:false,autoRefreshToken:false}};
+  const gateClient=window.supabase.createClient(SB_URL,SB_KEY,opts);
+  show('gate');setTimeout(()=>$('gatePass').focus(),50);
+  $('gateForm').onsubmit=async e=>{
+    e.preventDefault();const err=$('gateErr'),p=$('gatePass').value;err.textContent='';
+    if(!p){err.textContent='Enter the password.';return}
+    $('gateGo').disabled=true;
+    try{
+      const {data,error}=await gateClient.rpc('check_pass',{p});
+      if(error)throw error;
+      if(!data){err.textContent='Wrong password. Try again.';$('gatePass').select();return}
+      sb=window.supabase.createClient(SB_URL,SB_KEY,{...opts,global:{headers:{'x-app-pass':p}}});
+      $('gatePass').value='';start();
+    }catch(x){err.textContent=errText(x)}
+    finally{$('gateGo').disabled=false}
+  };
 }
 }

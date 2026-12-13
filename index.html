@@ -33,7 +33,26 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 6px}
 <body>
 <main>
 
-<section data-view="loading">
+<style>
+.gate{min-height:80vh;display:flex;flex-direction:column;justify-content:center}
+.gate .hero{margin-bottom:20px}
+.gate form .pri{margin-top:12px}
+</style>
+<section data-view="gate" class="gate">
+  <div class="hero">
+    <h1 class="heroT">Send points to friends. What you give, you lose.</h1>
+    <p class="by">Made by Ysabelle</p>
+  </div>
+  <form id="gateForm" autocomplete="on">
+    <input type="text" name="username" value="Ysa's Points App" autocomplete="username" hidden readonly>
+    <label for="gatePass">Password</label>
+    <input id="gatePass" name="password" type="password" autocomplete="current-password" placeholder="Enter the password" enterkeyhint="go">
+    <button class="pri" type="submit" id="gateGo">Enter</button>
+    <div class="err" id="gateErr"></div>
+  </form>
+</section>
+
+<section data-view="loading" hidden>
   <h1>Ysa's Points App</h1>
   <p id="loadMsg" style="color:var(--mute)">Opening…</p>
 </section>
@@ -270,6 +289,6 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
 
 </main>
 <script src="supabase.js"></script>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
