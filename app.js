@@ -73,7 +73,7 @@ function errText(e){
   if(m.includes('not_owner'))return 'Only the person who created the game can do that.';
   if(m.includes('group_taken'))return 'A sub-game with that name already exists. Choose “Use existing” or pick another name.';
   if(m.includes('bad_group_name'))return 'Sub-game names must be 1–32 characters.';
-  if(m.includes('bad_pass'))return 'Password needed. Refresh the page and enter it again.';
+  if(m.includes('bad_pass')){try{localStorage.removeItem('pr:pass')}catch{}return 'The password has changed. Refresh the page and enter the new one.'}
   if(m.includes('bad_value'))return 'Enter a dollar amount above 0, like 0.10.';
   if(m.includes('bad_name')||m.includes('bad_room_name'))return 'Names must be 1–24 characters.';
   if(/fetch|network/i.test(m))return 'No connection. Check your internet and try again.';
@@ -86,7 +86,7 @@ async function rpc(fn,args){const {data,error}=await sb.rpc(fn,args);if(error)th
 /* ---------- home ---------- */
 function home(msg){
   stopRoom();show('home');tab(lastTab);loadGroups();
-  $('joinName').value||=lastName();$('newName').value||=lastName();
+  loadNames().then(()=>{presetName('join');presetName('new')});
   $('joinErr').textContent=msg||'';
   const rs=Object.entries(loadIds()).map(([c,v])=>({code:c,...v})).sort((a,b)=>(b.at||0)-(a.at||0));
   /* Current games: only games from this phone that still exist and aren't finished */
@@ -135,26 +135,62 @@ $('resetBoardBtn').onclick=()=>{
   askSure('Are you sure you want to reset the scoreboard?',g?`Everyone in the “${gn}” sub-game goes back to 0 on its scoreboard. Game history is kept.`:'Everyone goes back to 0 on the scoreboard, including every sub-game. Game history is kept.',
     async()=>{await rpc('reset_scoreboard',{p_group:g||null});toast('Scoreboard reset');loadLifetime()})};
 
-/* ---------- name already taken? checked as you type ---------- */
-function nameChecker(getCode,input,btn,errEl){
+/* ---------- New player / Existing player ---------- */
+let allNames=[];                       // every name that has played, A–Z
+const pm={join:'new',new:'new',joinHere:'new'};
+const lc=n=>n.toLowerCase();
+async function loadNames(){
+  const {data}=await sb.from('lifetime_scores').select('name');
+  allNames=(data||[]).map(x=>x.name).sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'}));
+  for(const p of Object.keys(pm)){
+    const sel=$(p+'Old'),keep=sel.value;
+    sel.innerHTML=`<option value="">${allNames.length?'Choose your name…':'No players yet — choose New player'}</option>`+allNames.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+    if(keep&&allNames.includes(keep))sel.value=keep;
+  }
+}
+function setPm(p,mode){
+  pm[p]=mode;
+  for(const b of document.querySelectorAll(`[data-pm-for="${p}"] button`))b.setAttribute('aria-pressed',b.dataset.pm===mode);
+  $(p+'Name').hidden=mode!=='new';$(p+'Old').hidden=mode!=='old';
+  checks[p]&&checks[p]();
+}
+/* start each form on the name this phone used last time */
+function presetName(p){
+  const last=lastName(),hit=allNames.find(n=>lc(n)===lc(last));
+  if(hit){$(p+'Old').value=hit;setPm(p,'old')}
+  else{if(!$(p+'Name').value)$(p+'Name').value='';setPm(p,'new')}
+}
+for(const g of document.querySelectorAll('[data-pm-for]'))g.onclick=e=>{const b=e.target.closest('[data-pm]');if(b){setPm(g.dataset.pmFor,b.dataset.pm);if(b.dataset.pm==='old')loadNames()}};
+/* {name} or {err} for a form */
+function readName(p){
+  if(pm[p]==='old'){const n=$(p+'Old').value;return n?{name:n}:{err:'Choose your name from the list.'}}
+  const n=cleanName($(p+'Name').value);
+  if(!n)return {err:'Type your name.'};
+  if(allNames.some(x=>lc(x)===lc(n)))return {err:'That name already exists. Choose it from Existing player.',taken:true};
+  return {name:n};
+}
+/* checked as you type: name exists already (New player) or is in use in this game */
+const checks={};
+function makeChecker(p,getCode,btn,errEl){
   let t=null,seq=0;
+  const clear=()=>{if(errEl.dataset.live){errEl.textContent='';errEl.dataset.live=''}btn.disabled=false};
   const run=async()=>{
-    const c=getCode(),n=cleanName(input.value),my=++seq;
-    if(!isCode(c)||!n||loadIds()[c]){if(errEl.dataset.taken){errEl.textContent='';errEl.dataset.taken=''}btn.disabled=false;return}
-    const {data}=await sb.from('players').select('id').eq('room_code',c).ilike('name',n.replace(/[%_\\]/g,'\\$&')).limit(1);
+    const my=++seq,r=readName(p);
+    if(r.taken){errEl.textContent=r.err;errEl.dataset.live='1';btn.disabled=true;return}
+    const c=getCode();
+    if(!r.name||!isCode(c)||loadIds()[c]){clear();return}
+    const {data}=await sb.from('players').select('id').eq('room_code',c).ilike('name',r.name.replace(/[%_\\]/g,'\\$&')).limit(1);
     if(my!==seq)return;
-    const taken=!!(data&&data.length);
-    btn.disabled=taken;
-    if(taken){errEl.textContent='Name already in use for this game.';errEl.dataset.taken='1'}
-    else if(errEl.dataset.taken){errEl.textContent='';errEl.dataset.taken=''}
+    if(data&&data.length){errEl.textContent='Name already in use for this game.';errEl.dataset.live='1';btn.disabled=true}else clear();
   };
-  const go=()=>{clearTimeout(t);t=setTimeout(run,300)};
+  const go=()=>{clearTimeout(t);t=setTimeout(run,250)};
+  $(p+'Name').addEventListener('input',go);$(p+'Old').addEventListener('change',go);
   return go;
 }
-const checkJoin=nameChecker(()=>$('joinCode').value.trim().toUpperCase(),$('joinName'),$('joinForm').querySelector('.pri'),$('joinErr'));
-$('joinName').oninput=checkJoin;$('joinCode').oninput=checkJoin;
-const checkHere=nameChecker(()=>code||'',$('joinHereName'),$('joinHereForm').querySelector('.pri'),$('joinHereErr'));
-$('joinHereName').oninput=checkHere;
+checks.join=makeChecker('join',()=>$('joinCode').value.trim().toUpperCase(),$('joinForm').querySelector('.pri'),$('joinErr'));
+$('joinCode').addEventListener('input',checks.join);
+checks.new=makeChecker('new',()=>'',$('newForm').querySelector('.pri'),$('newErr'));
+checks.joinHere=makeChecker('joinHere',()=>code||'',$('joinHereForm').querySelector('.pri'),$('joinHereErr'));
 
 async function loadHistory(){
   if(!$('histList').children.length)$('histMsg').textContent='Loading…';
@@ -191,18 +227,18 @@ async function doJoin(c,name){
 }
 $('joinForm').onsubmit=async e=>{
   e.preventDefault();const err=$('joinErr');err.textContent='';
-  const c=$('joinCode').value.trim().toUpperCase(),name=cleanName($('joinName').value);
+  const c=$('joinCode').value.trim().toUpperCase();
   if(!isCode(c)){err.textContent='Game codes are 6 letters or numbers.';return}
   if(loadIds()[c]){location.hash=c;return}
-  if(!name){err.textContent='Enter your name.';return}
+  const rn=readName('join');if(rn.err){err.textContent=rn.err;return}const name=rn.name;
   const b=e.submitter;if(b)b.disabled=true;
   try{location.hash=await doJoin(c,name)}catch(x){err.textContent=errText(x)}finally{if(b)b.disabled=false}
 };
 $('newForm').onsubmit=async e=>{
   e.preventDefault();const err=$('newErr');err.textContent='';
-  const rn=$('newRoom').value.trim().slice(0,32),name=cleanName($('newName').value);
+  const rn=$('newRoom').value.trim().slice(0,32);
   if(!rn){err.textContent='Give the game a name.';return}
-  if(!name){err.textContent='Enter your name.';return}
+  const nm=readName('new');if(nm.err){err.textContent=nm.err;return}const name=nm.name;
   let gid=null;
   if(grpMode==='new'&&!$('grpNew').value.trim()){err.textContent='Give the sub-game a name.';return}
   if(grpMode==='old'){gid=$('grpOld').value||null;if(!gid){err.textContent='Choose a sub-game, or pick None.';return}}
@@ -271,7 +307,7 @@ function render(){
   const bal=new Map([...players.keys()].map(k=>[k,0]));
   for(const t of txs){bal.set(t.from_id,(bal.get(t.from_id)||0)-t.amount);bal.set(t.to_id,(bal.get(t.to_id)||0)+t.amount)}
   $('joinHere').hidden=!!myId||fin;
-  if(!myId&&!$('joinHereName').value)$('joinHereName').value=lastName();
+  if(!myId&&$('joinHere').dataset.ready!==code){$('joinHere').dataset.ready=code;loadNames().then(()=>presetName('joinHere'))}
   const rows=[...bal.entries()].map(([id,v])=>({id,v})).sort((a,b)=>b.v-a.v||nameOf(a.id).localeCompare(nameOf(b.id)));
   const pl=placesOf(rows);
   const pv=fin&&room.point_value?Number(room.point_value):0;
@@ -305,7 +341,7 @@ $('board').onclick=e=>{const b=e.target.closest('.row');if(!b||b.disabled)return
 $('hist').onclick=async e=>{const b=e.target.closest('[data-undo]');if(!b||!me)return;b.disabled=true;
   try{await rpc('undo_transfer',{p_player:me.player_id,p_token:me.token,p_transfer:b.dataset.undo});toast('Transfer undone');fetchRoom()}catch(x){b.disabled=false;toast(errText(x))}};
 $('joinHereForm').onsubmit=async e=>{e.preventDefault();const err=$('joinHereErr');err.textContent='';
-  const name=cleanName($('joinHereName').value);if(!name){err.textContent='Enter your name.';return}
+  const rn=readName('joinHere');if(rn.err){err.textContent=rn.err;return}const name=rn.name;
   try{await doJoin(code,name);me=loadIds()[code];fetchRoom()}catch(x){err.textContent=errText(x)}};
 $('backBtn').onclick=()=>{history.replaceState(null,'',location.pathname);home()};
 function inviteLink(){return location.origin+location.pathname+'#'+code}
@@ -320,10 +356,10 @@ $('copyLinkBtn').onclick=async()=>{
 };
 
 /* ---------- send sheet ---------- */
-$('quick').innerHTML=[2,4,8,16,32,64].map(n=>`<button type="button" data-q="${n}">${n}</button>`).join('');
-function openSend(id){document.body.style.overflow='hidden';sendTo=id;$('sendTitle').textContent='Send points to '+nameOf(id);$('amt').value='';$('sendErr').textContent='';$('sendSheet').hidden=false;setTimeout(()=>$('amt').focus(),50)}
+$('quick').innerHTML=[1,2,4,8,16,32,64].map(n=>`<button type="button" data-q="${n}">${n}</button>`).join('');
+function openSend(id){document.body.style.overflow='hidden';sendTo=id;$('sendTitle').textContent='Send points to '+nameOf(id);$('amt').value='';$('sendErr').textContent='';$('sendSheet').hidden=false}
 function closeSend(){document.body.style.overflow='';$('sendSheet').hidden=true;sendTo=null}
-$('quick').onclick=e=>{const b=e.target.closest('[data-q]');if(b){$('amt').value=b.dataset.q;$('amt').focus()}};
+$('quick').onclick=e=>{const b=e.target.closest('[data-q]');if(b){$('amt').value=b.dataset.q;$('amt').blur()}};
 $('sendCancel').onclick=closeSend;
 $('sendSheet').onclick=e=>{if(e.target.id==='sendSheet')closeSend()};
 $('sendForm').onsubmit=async e=>{
@@ -411,8 +447,8 @@ $('resetAllBtn').onclick=()=>askSure('Are you sure you want to reset all games?'
 
 /* ---------- start ---------- */
 function route(){const c=location.hash.slice(1).toUpperCase();if(isCode(c)){if(c!==code)openRoom(c)}else if(code)home()}
-/* Password screen: asked every time the app is opened or refreshed.
-   The password is only kept in memory, and the database checks it on every change. */
+/* Password screen: asked once per device. The password is remembered on this
+   device and checked again quietly each time the app opens; the database checks it on every change. */
 function start(){
   window.addEventListener('hashchange',route);
   const c=location.hash.slice(1).toUpperCase();
@@ -424,7 +460,16 @@ function start(){
 if(!window.supabase){show('nodb')}else{
   const opts={auth:{persistSession:false,autoRefreshToken:false}};
   const gateClient=window.supabase.createClient(SB_URL,SB_KEY,opts);
-  show('gate');setTimeout(()=>$('gatePass').focus(),50);
+  const unlock=p=>{sb=window.supabase.createClient(SB_URL,SB_KEY,{...opts,global:{headers:{'x-app-pass':p}}});start()};
+  let saved=null;try{saved=localStorage.getItem('pr:pass')}catch{}
+  if(saved){
+    show('loading');$('loadMsg').textContent='Opening…';
+    gateClient.rpc('check_pass',{p:saved}).then(({data,error})=>{
+      if(error&&!data){$('loadMsg').textContent="Can't reach the server. Check your connection and reload.";return}
+      if(data)unlock(saved);
+      else{try{localStorage.removeItem('pr:pass')}catch{}show('gate')}   // password was changed
+    });
+  }else show('gate');
   $('gateForm').onsubmit=async e=>{
     e.preventDefault();const err=$('gateErr'),p=$('gatePass').value;err.textContent='';
     if(!p){err.textContent='Enter the password.';return}
@@ -433,8 +478,8 @@ if(!window.supabase){show('nodb')}else{
       const {data,error}=await gateClient.rpc('check_pass',{p});
       if(error)throw error;
       if(!data){err.textContent='Wrong password. Try again.';$('gatePass').select();return}
-      sb=window.supabase.createClient(SB_URL,SB_KEY,{...opts,global:{headers:{'x-app-pass':p}}});
-      $('gatePass').value='';start();
+      try{localStorage.setItem('pr:pass',p)}catch{}
+      $('gatePass').value='';unlock(p);
     }catch(x){err.textContent=errText(x)}
     finally{$('gateGo').disabled=false}
   };

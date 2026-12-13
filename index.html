@@ -85,6 +85,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 6px}
 form .pri{width:100%;margin-top:16px;min-height:52px;font-size:17px}
 .tip{font-size:13px;color:var(--mute);margin:6px 2px 0}
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px}
+.seg2{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:8px}
 .seg button{min-height:40px;padding:0 6px;font-size:14px;background:none;color:var(--mute)}.seg button[aria-pressed=true]{background:var(--pink);color:var(--pinkInk)}
 select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .bar{display:flex;gap:8px;align-items:center;margin-top:16px}.bar select{flex:1;min-height:44px}
@@ -112,8 +113,10 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
   <form class="pane" data-pane="join" id="joinForm" autocomplete="off">
     <label for="joinCode">Game code</label>
     <input id="joinCode" maxlength="6" placeholder="e.g. K7P2QX" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.15em">
-    <label for="joinName">Your name</label>
-    <input id="joinName" maxlength="24" placeholder="Your name">
+    <label>Your name</label>
+    <div class="seg seg2" data-pm-for="join" role="group" aria-label="Player type"><button type="button" data-pm="new" aria-pressed="true">New player</button><button type="button" data-pm="old" aria-pressed="false">Existing player</button></div>
+    <input id="joinName" maxlength="24" placeholder="Type your name" aria-label="Your name">
+    <select id="joinOld" aria-label="Choose your name" hidden></select>
     <p class="tip">Tip: use the same name every game so your points add up on the Scoreboard.</p>
     <button class="pri" type="submit">Join</button>
     <div class="err" id="joinErr"></div>
@@ -121,8 +124,10 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
   <form class="pane" data-pane="new" id="newForm" autocomplete="off" hidden>
     <label for="newRoom">Game name</label>
     <input id="newRoom" maxlength="32" placeholder="e.g. Friday poker">
-    <label for="newName">Your name</label>
-    <input id="newName" maxlength="24" placeholder="Your name">
+    <label>Your name</label>
+    <div class="seg seg2" data-pm-for="new" role="group" aria-label="Player type"><button type="button" data-pm="new" aria-pressed="true">New player</button><button type="button" data-pm="old" aria-pressed="false">Existing player</button></div>
+    <input id="newName" maxlength="24" placeholder="Type your name" aria-label="Your name">
+    <select id="newOld" aria-label="Choose your name" hidden></select>
     <p class="tip">Tip: use the same name every game so your points add up on the Scoreboard.</p>
     <label>Sub-game</label>
     <div class="seg" id="grpMode" role="group" aria-label="Sub-game">
@@ -173,7 +178,7 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
 .bal{text-align:end;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
 .bal small{display:block;font-size:12px;font-weight:600;margin-top:4px}
 .up{color:var(--up)}.down{color:var(--down)}.even{color:var(--mute)}
-.row.mine .bal{color:var(--pinkInk)}
+.row.mine .bal.up{color:#0b7a52}.row.mine .bal.down{color:#c0262a}.row.mine .bal.even{color:var(--pinkInk)}
 .banner{background:var(--pink);color:var(--pinkInk);border-radius:14px;padding:10px 14px;font-weight:600;margin-top:14px}
 .hist{list-style:none;padding:0;margin:0;display:grid;gap:2px}
 .hist li{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line);font-size:15px}
@@ -220,9 +225,11 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
   <div id="joinHere" hidden>
     <p>You're not in this game yet.</p>
     <form id="joinHereForm" autocomplete="off">
-      <label for="joinHereName">Your name</label>
-      <input id="joinHereName" maxlength="24">
-      <p class="tip">Tip: use the same name every game so your points add up on the Scoreboard.</p>
+      <label>Your name</label>
+    <div class="seg seg2" data-pm-for="joinHere" role="group" aria-label="Player type"><button type="button" data-pm="new" aria-pressed="true">New player</button><button type="button" data-pm="old" aria-pressed="false">Existing player</button></div>
+    <input id="joinHereName" maxlength="24" placeholder="Type your name" aria-label="Your name">
+    <select id="joinHereOld" aria-label="Choose your name" hidden></select>
+    <p class="tip">Tip: use the same name every game so your points add up on the Scoreboard.</p>
       <button class="pri" type="submit">Join game</button>
       <div class="err" id="joinHereErr"></div>
     </form>
@@ -250,6 +257,7 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
 .amt{font-size:40px;font-weight:800;text-align:center;min-height:76px;margin-top:12px;font-variant-numeric:tabular-nums}
 .quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
 .quick button{background:var(--card);border:1px solid var(--line)}
+.quick.q4{grid-template-columns:repeat(4,minmax(0,1fr))}
 .acts{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:14px}
 .acts button{min-height:54px;font-size:17px;margin:0}
 .acts .wide{grid-column:1/-1;min-height:48px;font-size:16px}
@@ -258,10 +266,10 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
 <div class="sheetBg" id="sendSheet" hidden>
   <form class="sheet" id="sendForm" autocomplete="off">
     <h3 id="sendTitle"></h3>
-    <div class="acts"><button type="button" class="sec" id="sendCancel">Cancel</button><button type="submit" class="pri" id="sendGo">Send</button></div>
-    <div class="err" id="sendErr"></div>
     <input class="amt" id="amt" inputmode="decimal" placeholder="0" aria-label="Amount" enterkeyhint="send">
-    <div class="quick" id="quick"></div>
+    <div class="quick q4" id="quick"></div>
+    <div class="err" id="sendErr"></div>
+    <div class="acts"><button type="button" class="sec" id="sendCancel">Cancel</button><button type="submit" class="pri" id="sendGo">Send</button></div>
   </form>
 </div>
 <div class="sheetBg" id="confirmSheet" hidden>
@@ -289,6 +297,6 @@ select{width:100%;font:inherit;font-size:16px;min-height:50px;padding:0 14px;bor
 
 </main>
 <script src="supabase.js"></script>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>
