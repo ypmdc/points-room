@@ -258,6 +258,7 @@ function render(){
   $('ownerBtns').hidden=fin||!myId||room.owner_id!==myId;
   $('copyCode').hidden=fin;
   $('finishedBanner').hidden=!fin;
+  $('reopenBtn').hidden=!fin;
   if(fin)$('finishedBanner').textContent='Final results · finished '+dateOf(room.finished_at);
   const bal=new Map([...players.keys()].map(k=>[k,0]));
   for(const t of txs){bal.set(t.from_id,(bal.get(t.from_id)||0)-t.amount);bal.set(t.to_id,(bal.get(t.to_id)||0)+t.amount)}
@@ -360,6 +361,9 @@ $('valueForm').onsubmit=async e=>{
   finally{$('valueGo').disabled=false}
 };
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('confirmSheet').hidden)closeSure();else if(!$('valueSheet').hidden)closeValue();else if(!$('sendSheet').hidden)closeSend()}});
+
+$('reopenBtn').onclick=()=>askSure('Are you sure you want to re-open this game?','Everyone keeps their current points and can carry on sending. The game leaves Game history until it is finished again.',async()=>{
+  const c=code;await rpc('reopen_game',{p_code:c});toast('Game re-opened');openRoom(c)});
 
 /* ---------- settings & sub-games ---------- */
 $('settingsBtn').onclick=()=>show('settings');
